@@ -3,8 +3,9 @@
 // ==========================================
 
 import { NextRequest, NextResponse } from "next/server";
-import { RoomService } from "@/lib/services/room-service";
+import { RoomService, findDuplicateUserInRoom } from "@/lib/services/room-service";
 import { isValidRoomCode } from "@/lib/room-code";
+import { resolveVerifiedUserId } from "@/lib/auth-server";
 
 export async function POST(req: NextRequest) {
   try {
@@ -125,6 +126,58 @@ export async function POST(req: NextRequest) {
 
     // Update live playerCount in room settings if a new player joins
     const currentSettings = (room.settings as any) || {};
+    const verifiedUserId = await resolveVerifiedUserId(req);
+
+    // Keep room.settings.players updated when players join (Requirement 8)
+    const existingPlayersList: any[] = Array.isArray(currentSettings.players)
+      ? [...currentSettings.players]
+      : [];
+
+    if (existingPlayersList.length === 0 && room.host_player_id) {
+      existingPlayersList.push({
+        id: room.host_player_id,
+        displayName: currentSettings.hostDisplayName || "หัวหน้าห้อง",
+        avatarUrl: currentSettings.hostAvatar || "🎧",
+        isHost: true,
+        sessionToken: room.host_player_id,
+      });
+    }
+
+    // Prevent the same logged-in user account from joining from two devices/browsers simultaneously
+    if (verifiedUserId) {
+      const playersToCheck: any[] = [
+        ...existingPlayersList,
+        ...(Array.isArray(room.players) ? room.players : []),
+      ];
+      const normalizedExistingPlayerId =
+        typeof existingPlayerId === "string" && existingPlayerId.trim().length > 0
+          ? existingPlayerId.trim()
+          : undefined;
+      const normalizedExistingSessionToken =
+        typeof existingSessionToken === "string" && existingSessionToken.trim().length > 0
+          ? existingSessionToken.trim()
+          : undefined;
+
+      const duplicatePlayer = findDuplicateUserInRoom(
+        playersToCheck,
+        verifiedUserId,
+        normalizedExistingPlayerId,
+        normalizedExistingSessionToken
+      );
+
+      if (duplicatePlayer) {
+        return NextResponse.json(
+          {
+            success: false,
+            isDuplicateUser: true,
+            error:
+              "บัญชีนี้กำลังเล่นอยู่ในห้องนี้จากอุปกรณ์หรือหน้าต่างอื่นแล้ว (ไม่สามารถเข้าเล่นพร้อมกัน 2 เครื่องด้วยบัญชีเดียวกันได้)",
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const isReconnecting =
       (typeof existingPlayerId === "string" && existingPlayerId.trim().length > 0) ||
       (typeof existingSessionToken === "string" && existingSessionToken.trim().length > 0);
@@ -157,28 +210,20 @@ export async function POST(req: NextRequest) {
       updatedCount = Math.max(1, updatedCount + 1);
     }
 
-    // Keep room.settings.players updated when players join (Requirement 8)
-    const existingPlayersList: any[] = Array.isArray(currentSettings.players)
-      ? [...currentSettings.players]
-      : [];
+    const existingIdx = existingPlayersList.findIndex((p: any) => p.id === playerId);
+    const previousUserId = existingIdx >= 0 ? existingPlayersList[existingIdx]?.userId : undefined;
+    const previousSessionToken = existingIdx >= 0 ? existingPlayersList[existingIdx]?.sessionToken : undefined;
+    const resolvedUserId = verifiedUserId || previousUserId;
 
-    if (existingPlayersList.length === 0 && room.host_player_id) {
-      existingPlayersList.push({
-        id: room.host_player_id,
-        displayName: currentSettings.hostDisplayName || "หัวหน้าห้อง",
-        avatarUrl: currentSettings.hostAvatar || "🎧",
-        isHost: true,
-      });
-    }
-
-    const joiningPlayer = {
+    const joiningPlayer: any = {
       id: playerId,
       displayName: String(displayName).trim(),
       avatarUrl: typeof avatar === "string" && avatar ? avatar : undefined,
       isHost,
+      sessionToken,
+      ...(resolvedUserId ? { userId: resolvedUserId } : {}),
     };
 
-    const existingIdx = existingPlayersList.findIndex((p: any) => p.id === playerId);
     if (existingIdx >= 0) {
       existingPlayersList[existingIdx] = {
         ...existingPlayersList[existingIdx],
@@ -200,6 +245,8 @@ export async function POST(req: NextRequest) {
     if (!isHost && !isReconnecting) {
       await RoomService.updateRoomSettings(cleanCode, settingsUpdate).catch(() => {});
     } else if (existingIdx === -1 && !isHost) {
+      await RoomService.updateRoomSettings(cleanCode, { players: existingPlayersList }).catch(() => {});
+    } else if (verifiedUserId && existingIdx >= 0 && (!previousUserId || !previousSessionToken)) {
       await RoomService.updateRoomSettings(cleanCode, { players: existingPlayersList }).catch(() => {});
     }
 

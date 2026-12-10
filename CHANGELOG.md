@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.4.3] - 2026-12-10
+
+### Fixed
+- **Wrong-Guess & Round-Reveal Feedback in Progressive Audio Slice Mode (`#fix-progressive-slice-wrong-feedback`)**:
+  - Updated `formatWrongGuessMessage` in `WrongGuessBanner` to display `"❌ คุณตอบว่า '...' (ยังไม่ถูกต้อง!)"` for the current player instead of their own nickname.
+  - Added `resolvePersonalRoundOutcome` and personal outcome status banner in `RoundRevealCard` so players clearly see `"❌ คุณตอบผิดในข้อนี้"` (with their submitted answer) alongside the winner announcement when another player wins or the round ends.
+  - Attached sanitized `playerSubmissions` and `wrongGuesses` to `round_reveal` broadcasts from `/api/room/[code]/answer`, synced via `useRoomRealtime`, and preserved local exclusion/wrong-guess state in `GameView` so wrong guesses never fall back to `"ยอมแพ้"`.
+- **Progressive Audio Slice Latency & Double Audio Load (`#fix-progressive-slice-button-latency`)**:
+  - Added `MemoryLRUCache` (10-minute TTL) for song metadata, full MP3 buffers (with in-flight request deduplication), and sliced audio chunks in `/api/audio/slice`.
+  - Added an in-memory `RoomStateStore` fast-path in `/api/room/[code]/slice-step` to skip redundant DB fetches during active rounds.
+  - Parallelized status updates and realtime broadcasts (`Promise.all`) in `/api/room/[code]/answer`.
+  - Eliminated double `audio.load()/play()` in `GameView.handleExpandSliceStep`, added optimistic step & audio transitions, and added background preloading of the next progressive slice step.
+- **Duplicate Account Room Join Prevention (`#fix-duplicate-account-room-join`)**:
+  - Added server-side Supabase user verification (`src/lib/auth-server.ts`) and client Bearer token attachment (`src/lib/auth-client.ts`) for `/api/room/create` and `/api/room/join`.
+  - Stored `userId` on room players in `RoomService.createRoom` and `/api/room/join`, returning HTTP `409 Conflict` (`isDuplicateUser: true`) when a second device attempts to join the same room with the same account (while allowing original-session reconnects and `?view=tv` spectator mode).
+  - Updated `/room/[code]` to exclude `viewMode === "tv"` from `shouldAutoJoinRoom`, display a clear duplicate-account notice card with TV View / Home actions, and dispatch `sendLeaveSignal()` on `pagehide`.
+
+---
+
 ## [v1.4.2] - 2026-11-19
 
 ### Fixed

@@ -48,28 +48,33 @@ export async function POST(
     }
 
     const cleanCode = code.trim().toUpperCase();
-    const room = await RoomService.getRoomByCode(cleanCode);
-    if (!room) {
-      return NextResponse.json(
-        { success: false, error: "ไม่พบห้องนี้ในระบบ" },
-        { status: 404 }
-      );
-    }
+    let state = RoomStateStore.getRoomRoundState(cleanCode);
 
-    // Ensure round state is rehydrated if running on a fresh serverless instance
-    await RoomStateStore.ensureRoundState(cleanCode, room);
+    // Fast path: if active round state is already in memory, skip redundant DB roundtrip
+    if (!state || state.roundStatus !== "question_active") {
+      const room = await RoomService.getRoomByCode(cleanCode);
+      if (!room) {
+        return NextResponse.json(
+          { success: false, error: "ไม่พบห้องนี้ในระบบ" },
+          { status: 404 }
+        );
+      }
 
-    const state = RoomStateStore.getRoomRoundState(cleanCode);
+      // Ensure round state is rehydrated if running on a fresh serverless instance
+      await RoomStateStore.ensureRoundState(cleanCode, room);
 
-    // Validate room status is "question_active"
-    const isQuestionActive =
-      room.status === "question_active" || state?.roundStatus === "question_active";
+      state = RoomStateStore.getRoomRoundState(cleanCode);
 
-    if (!isQuestionActive) {
-      return NextResponse.json(
-        { success: false, error: "รอบปัจจุบันไม่ได้อยู่ในสถานะเล่นคำถาม" },
-        { status: 400 }
-      );
+      // Validate room status is "question_active"
+      const isQuestionActive =
+        room.status === "question_active" || state?.roundStatus === "question_active";
+
+      if (!isQuestionActive) {
+        return NextResponse.json(
+          { success: false, error: "รอบปัจจุบันไม่ได้อยู่ในสถานะเล่นคำถาม" },
+          { status: 400 }
+        );
+      }
     }
 
     if (!state) {

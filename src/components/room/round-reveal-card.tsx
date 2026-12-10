@@ -44,11 +44,146 @@ export interface RoundRevealCardProps {
   winners?: Array<{ playerId: string; displayName: string; scoreDelta: number }>;
   players?: Player[];
   currentPlayerId?: string;
+  wrongGuesses?: Array<{ playerId: string; displayName?: string; answerText: string }>;
+  playerAttemptResult?: "correct" | "wrong_exhausted" | null;
+  myExclusionReason?: "surrendered" | "timed_out" | "wrong_guess" | "submitted_waiting" | null;
+  playerSubmissions?: Record<
+    string,
+    { playerId: string; isCorrect: boolean; answerText?: string; scoreDelta?: number }
+  >;
   isHost: boolean;
   onNextRound: () => Promise<void>;
   isLoadingNext?: boolean;
   currentRound?: number;
   totalRounds?: number;
+}
+
+export interface PersonalRoundOutcome {
+  status: "correct" | "wrong" | "surrendered" | "timed_out" | "none";
+  message: string;
+  answerText?: string;
+}
+
+export interface ResolvePersonalRoundOutcomeInput {
+  currentPlayerId?: string;
+  winner: RoundWinnerInfo | null;
+  winners?: Array<{ playerId: string; displayName: string; scoreDelta: number }>;
+  wrongGuesses?: Array<{ playerId: string; displayName?: string; answerText: string }>;
+  playerAttemptResult?: "correct" | "wrong_exhausted" | null;
+  myExclusionReason?: "surrendered" | "timed_out" | "wrong_guess" | "submitted_waiting" | null;
+  playerSubmissions?: Record<
+    string,
+    { playerId: string; isCorrect: boolean; answerText?: string; scoreDelta?: number }
+  >;
+}
+
+/**
+ * Resolves the current player's personal round outcome so they clearly see
+ * whether they answered right, wrong, timed out, or surrendered—even when
+ * another player won the round.
+ */
+export function resolvePersonalRoundOutcome({
+  currentPlayerId,
+  winner,
+  winners,
+  wrongGuesses,
+  playerAttemptResult,
+  myExclusionReason,
+  playerSubmissions,
+}: ResolvePersonalRoundOutcomeInput): PersonalRoundOutcome {
+  if (!currentPlayerId) {
+    return { status: "none", message: "" };
+  }
+
+  const mySubmission = playerSubmissions?.[currentPlayerId];
+  const matchedWinnerEntry = winners?.find((w) => w.playerId === currentPlayerId);
+  const isSingleWinner = winner?.playerId === currentPlayerId;
+  const isWinner =
+    isSingleWinner ||
+    Boolean(matchedWinnerEntry) ||
+    playerAttemptResult === "correct" ||
+    mySubmission?.isCorrect === true;
+
+  if (isWinner) {
+    const scoreDelta =
+      typeof matchedWinnerEntry?.scoreDelta === "number"
+        ? matchedWinnerEntry.scoreDelta
+        : isSingleWinner && typeof winner?.scoreDelta === "number"
+        ? winner.scoreDelta
+        : typeof mySubmission?.scoreDelta === "number"
+        ? mySubmission.scoreDelta
+        : undefined;
+
+    if (typeof scoreDelta === "number" && scoreDelta > 0) {
+      return {
+        status: "correct",
+        message: `✅ คุณตอบถูกในข้อนี้! (+${scoreDelta} คะแนน)`,
+      };
+    }
+
+    return {
+      status: "correct",
+      message: "✅ คุณตอบถูกในข้อนี้!",
+    };
+  }
+
+  const myMatchingWrongs = (wrongGuesses || []).filter(
+    (g) =>
+      g.playerId === currentPlayerId &&
+      g.answerText !== "(ยอมแพ้)" &&
+      !g.answerText?.includes("ยอมแพ้") &&
+      g.answerText !== "(หมดเวลา)" &&
+      g.answerText !== "หมดเวลา"
+  );
+  const myLastWrong =
+    myMatchingWrongs.length > 0 ? myMatchingWrongs[myMatchingWrongs.length - 1] : undefined;
+
+  const hasWrongAttempt =
+    Boolean(myLastWrong) ||
+    mySubmission?.isCorrect === false ||
+    playerAttemptResult === "wrong_exhausted" ||
+    myExclusionReason === "wrong_guess";
+
+  if (hasWrongAttempt) {
+    const answerText =
+      (mySubmission?.isCorrect === false ? mySubmission.answerText : undefined) ||
+      myLastWrong?.answerText ||
+      undefined;
+
+    return {
+      status: "wrong",
+      ...(answerText ? { answerText } : {}),
+      message: answerText
+        ? `❌ คุณตอบผิดในข้อนี้ (คำตอบของคุณ: "${answerText}")`
+        : "❌ คุณตอบผิดในข้อนี้",
+    };
+  }
+
+  const hasTimeoutWrongGuess = (wrongGuesses || []).some(
+    (g) =>
+      g.playerId === currentPlayerId &&
+      (g.answerText === "(หมดเวลา)" || g.answerText === "หมดเวลา")
+  );
+  if (myExclusionReason === "timed_out" || hasTimeoutWrongGuess) {
+    return {
+      status: "timed_out",
+      message: "⏰ คุณตอบไม่ทัน (หมดเวลาในข้อนี้)",
+    };
+  }
+
+  const hasSurrenderWrongGuess = (wrongGuesses || []).some(
+    (g) =>
+      g.playerId === currentPlayerId &&
+      (g.answerText === "(ยอมแพ้)" || g.answerText?.includes("ยอมแพ้"))
+  );
+  if (myExclusionReason === "surrendered" || hasSurrenderWrongGuess) {
+    return {
+      status: "surrendered",
+      message: "🏳️ คุณยอมแพ้ในข้อนี้",
+    };
+  }
+
+  return { status: "none", message: "" };
 }
 
 /**
@@ -133,6 +268,10 @@ export function RoundRevealCard({
   winners,
   players = [],
   currentPlayerId,
+  wrongGuesses,
+  playerAttemptResult,
+  myExclusionReason,
+  playerSubmissions,
   isHost,
   onNextRound,
   isLoadingNext = false,
@@ -152,6 +291,27 @@ export function RoundRevealCard({
     (winners && winners.length > 0)
   );
   const announcement = formatRoundWinnerAnnouncement(winner, winners);
+  const personalOutcome = useMemo(
+    () =>
+      resolvePersonalRoundOutcome({
+        currentPlayerId,
+        winner,
+        winners,
+        wrongGuesses,
+        playerAttemptResult,
+        myExclusionReason,
+        playerSubmissions,
+      }),
+    [
+      currentPlayerId,
+      winner,
+      winners,
+      wrongGuesses,
+      playerAttemptResult,
+      myExclusionReason,
+      playerSubmissions,
+    ]
+  );
 
   const sortedPlayers = useMemo(() => getSortedRevealPlayers(players), [players]);
   const top3Players = useMemo(() => sortedPlayers.slice(0, 3), [sortedPlayers]);
@@ -344,6 +504,24 @@ export function RoundRevealCard({
           </p>
         )}
       </div>
+
+      {/* Personal Round Outcome Banner */}
+      {personalOutcome.status !== "none" && (
+        <div
+          role={personalOutcome.status === "wrong" ? "alert" : "status"}
+          className={`px-4 py-3 rounded-2xl border text-center text-sm sm:text-base font-bold transition-all ${
+            personalOutcome.status === "wrong"
+              ? "bg-rose-500/15 border-rose-500/40 text-rose-200"
+              : personalOutcome.status === "correct"
+              ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
+              : personalOutcome.status === "timed_out"
+              ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
+              : "bg-slate-800/80 border-slate-600/60 text-slate-300"
+          }`}
+        >
+          {personalOutcome.message}
+        </div>
+      )}
 
       {/* Revealed Song Metadata Card */}
       <div className="flex flex-col sm:flex-row items-center gap-5 lg:gap-6 p-4 sm:p-5 lg:p-6 bg-stone-50 dark:bg-stone-950/80 border border-stone-200 dark:border-stone-800 rounded-2xl shadow-inner">

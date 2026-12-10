@@ -48,6 +48,7 @@ import { validateNickname } from "@/app/room/[code]/page";
 import { getDeterministicAvatar } from "@/components/room/player-card";
 import { NavHeader } from "@/components/common/nav-header";
 import { useAuth } from "@/hooks/use-auth";
+import { getAuthHeaders } from "@/lib/auth-client";
 import { AvatarPicker, PRESET_AVATARS } from "@/components/common/avatar-picker";
 import { ActiveRoomsTable } from "@/components/home/active-rooms-table";
 import { DailyChallengeCard } from "@/components/home/daily-challenge-card";
@@ -158,9 +159,13 @@ export default function HomePage() {
     setCreateError(null);
 
     try {
+      const authHeaders = await getAuthHeaders();
       const res = await fetch("/api/room/create", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...authHeaders,
+        },
         body: JSON.stringify({
           hostDisplayName: finalNickname,
           hostAvatar: finalAvatar,

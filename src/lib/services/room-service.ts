@@ -31,6 +31,36 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   targetScore: 0,
 };
 
+/**
+ * Finds an active human player entry in a room that belongs to the same authenticated
+ * `userId` but from a different player session (different device/tab/browser).
+ * Ignores TV spectator entries (`avatarUrl === "📺"` or `displayName` containing `"(TV)"`).
+ */
+export function findDuplicateUserInRoom(
+  players: any[],
+  userId: string,
+  existingPlayerId?: string,
+  existingSessionToken?: string
+): any | null {
+  if (!Array.isArray(players) || !userId) return null;
+  return (
+    players.find((p: any) => {
+      if (!p || typeof p !== "object") return false;
+      if (
+        p.avatarUrl === "📺" ||
+        (typeof p.displayName === "string" && p.displayName.includes("(TV)"))
+      ) {
+        return false;
+      }
+      if (p.userId !== userId) return false;
+      const isSameSession =
+        (Boolean(existingPlayerId) && p.id === existingPlayerId) ||
+        (Boolean(existingSessionToken) && p.sessionToken === existingSessionToken);
+      return !isSameSession;
+    }) ?? null
+  );
+}
+
 export class RoomService {
   /**
    * Resolves the appropriate Supabase client.
@@ -54,7 +84,8 @@ export class RoomService {
    */
   static async createRoom(
     hostDisplayName: string,
-    initialSettings?: Partial<RoomSettings>
+    initialSettings?: Partial<RoomSettings>,
+    hostUserId?: string
   ): Promise<CreateRoomResult> {
     const client = this.getClient();
     const playerId = crypto.randomUUID();
@@ -81,6 +112,7 @@ export class RoomService {
           score: 0,
           sessionToken,
           lastSeenAt: new Date().toISOString(),
+          ...(hostUserId ? { userId: hostUserId } : {}),
         },
       ],
     };

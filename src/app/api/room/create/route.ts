@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { RoomService } from "@/lib/services/room-service";
+import { resolveVerifiedUserId } from "@/lib/auth-server";
 import type { RoomSettings } from "@/types";
 
 export async function POST(req: NextRequest) {
@@ -51,9 +52,12 @@ export async function POST(req: NextRequest) {
       hostAvatar: hostAvatar || settings?.hostAvatar || "🎧",
     };
 
+    const verifiedUserId = await resolveVerifiedUserId(req);
+
     const result = await RoomService.createRoom(
       hostDisplayName.trim(),
-      mergedSettings
+      mergedSettings,
+      verifiedUserId ?? undefined
     );
 
     return NextResponse.json(

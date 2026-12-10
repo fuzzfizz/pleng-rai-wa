@@ -140,6 +140,29 @@ export function toggleOrReplayAudio(
 }
 
 /**
+ * Builds a progressive slice URL for a given duration while preserving id and start params.
+ */
+export function buildProgressiveSliceUrl(
+  baseSliceUrl: string | undefined | null,
+  durationSec: number
+): string | null {
+  if (!baseSliceUrl || typeof baseSliceUrl !== "string") return null;
+  try {
+    const isAbsolute = /^https?:\/\//i.test(baseSliceUrl);
+    const parsed = new URL(baseSliceUrl, "http://localhost");
+    const id = parsed.searchParams.get("id");
+    if (!id) return null;
+    parsed.searchParams.set("duration", String(durationSec));
+    if (isAbsolute) {
+      return parsed.toString();
+    }
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Calculates remaining playback seconds for audio slice preview.
  */
 export function calculateSliceRemainingTime(
@@ -511,16 +534,60 @@ export function GameView({
     Math.max(0, (sliceCurrentTime / sliceDurationSec) * 100)
   );
 
-  // Reset countdown, slice step, and exclusion reason on new round or status change
+  // Reset countdown and playback timer on new round or status change
   useEffect(() => {
     setHasPlayedOnce(false);
     setCountdownRemaining(null);
     setSliceCurrentTime(0);
-    setMyExclusionReason(null);
-    setPlayerAttemptResult(null);
-    setMySliceStep(1);
-    setCustomSliceUrl(null);
   }, [currentRound, status]);
+
+  // Reset per-round player state only when round changes or returning to lobby/game_over
+  // (preserves playerAttemptResult & myExclusionReason when transitioning to "revealing")
+  const prevRoundForResetRef = useRef<number>(currentRound);
+  useEffect(() => {
+    const roundChanged = prevRoundForResetRef.current !== currentRound;
+    if (roundChanged || status === "lobby" || status === "game_over") {
+      prevRoundForResetRef.current = currentRound;
+      setMyExclusionReason(null);
+      setPlayerAttemptResult(null);
+      setMySliceStep(1);
+      setCustomSliceUrl(null);
+      setClickedWrongChoices([]);
+      setWrongAttemptFeedback(null);
+      setMyLastWrongGuess(null);
+    }
+  }, [currentRound, status]);
+
+  // Preload/warm the next progressive slice step in the background
+  useEffect(() => {
+    if (
+      !isProgressiveSlice ||
+      status !== "question_active" ||
+      !activeQuestion?.sliceUrl ||
+      mySliceStep >= 5 ||
+      typeof window === "undefined" ||
+      typeof fetch !== "function"
+    ) {
+      return;
+    }
+
+    const nextStepConfig = getProgressiveStep(mySliceStep + 1);
+    const nextStepUrl = buildProgressiveSliceUrl(
+      activeQuestion.sliceUrl,
+      nextStepConfig.durationSec
+    );
+    if (!nextStepUrl) return;
+
+    const timer = setTimeout(() => {
+      try {
+        fetch(nextStepUrl, { priority: "low" } as RequestInit).catch(() => {});
+      } catch {
+        // Ignore environments that reject priority fetch option
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [isProgressiveSlice, status, activeQuestion?.sliceUrl, mySliceStep]);
 
   // Safety timer to start countdown if audio autoplay is delayed or for AI lyrics modes
   useEffect(() => {
@@ -572,11 +639,27 @@ export function GameView({
 
   const handleExpandSliceStep = useCallback(async () => {
     if (isExpandingSlice || mySliceStep >= 5 || status !== "question_active") return;
+
+    const prevStep = mySliceStep;
+    const prevCustomSliceUrl = customSliceUrl;
+    const nextStep = Math.min(5, prevStep + 1);
+    const nextStepConfig = getProgressiveStep(nextStep);
+    const optimisticUrl = buildProgressiveSliceUrl(
+      activeQuestion?.sliceUrl,
+      nextStepConfig.durationSec
+    );
+
     try {
       setIsExpandingSlice(true);
       try {
         soundEffects.click();
       } catch {}
+
+      // Optimistically advance step & slice URL immediately; the coordinated audio useEffect handles load/play once
+      if (optimisticUrl) {
+        setMySliceStep(nextStep);
+        setCustomSliceUrl(optimisticUrl);
+      }
 
       const res = await fetch(`/api/room/${cleanCode}/slice-step`, {
         method: "POST",
@@ -585,30 +668,27 @@ export function GameView({
       });
 
       const data = await res.json();
-      if (data.success && typeof data.step === "number") {
-        setMySliceStep(data.step);
-        if (data.sliceUrl) {
-          setCustomSliceUrl(data.sliceUrl);
-          if (audioRef.current) {
-            audioRef.current.src = data.sliceUrl;
-            audioRef.current.currentTime = 0;
-            audioRef.current.load();
-            handleSetIsAudioPlaying(true);
-            const playPromise = audioRef.current.play();
-            if (playPromise && typeof playPromise.catch === "function") {
-              playPromise.catch((err) =>
-                console.warn("[GameView] Audio play error on expand slice:", err)
-              );
-            }
-          }
+      if (res.ok && data.success && typeof data.step === "number") {
+        if (!optimisticUrl || data.step !== nextStep) {
+          setMySliceStep(data.step);
         }
+        if (data.sliceUrl && (!optimisticUrl || data.sliceUrl !== optimisticUrl)) {
+          setCustomSliceUrl(data.sliceUrl);
+        }
+      } else if (optimisticUrl) {
+        setMySliceStep(prevStep);
+        setCustomSliceUrl(prevCustomSliceUrl);
       }
     } catch (err) {
       console.error("Failed to advance slice step:", err);
+      if (optimisticUrl) {
+        setMySliceStep(prevStep);
+        setCustomSliceUrl(prevCustomSliceUrl);
+      }
     } finally {
       setIsExpandingSlice(false);
     }
-  }, [cleanCode, isExpandingSlice, mySliceStep, status, myPlayer?.id, handleSetIsAudioPlaying]);
+  }, [cleanCode, isExpandingSlice, mySliceStep, status, myPlayer?.id, customSliceUrl, activeQuestion?.sliceUrl]);
 
   const handleToggleOrReplayAudio = useCallback(() => {
     setSliceCurrentTime(0);
@@ -621,6 +701,12 @@ export function GameView({
   const [isRequestingHint, setIsRequestingHint] = useState(false);
   const [clickedWrongChoices, setClickedWrongChoices] = useState<string[]>([]);
   const [wrongAttemptFeedback, setWrongAttemptFeedback] = useState<string | null>(null);
+  const [myLastWrongGuess, setMyLastWrongGuess] = useState<{
+    playerId: string;
+    displayName: string;
+    answerText: string;
+    reason?: string;
+  } | null>(null);
   const [isSurrendering, setIsSurrendering] = useState(false);
   const [isAbortModalOpen, setIsAbortModalOpen] = useState(false);
   const [isSubmittingAbort, setIsSubmittingAbort] = useState(false);
@@ -762,16 +848,12 @@ export function GameView({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isAbortModalOpen, isSubmittingAbort]);
 
-  // Reset wrong choices when currentRound changes or status transitions
-  useEffect(() => {
-    setClickedWrongChoices([]);
-    setWrongAttemptFeedback(null);
-  }, [currentRound, status]);
-
   // Sync wrong guess to clickedWrongChoices and exclusion reason
   useEffect(() => {
     if (myPlayer && lastWrongGuess?.playerId === myPlayer.id && lastWrongGuess.answerText) {
-      setMyExclusionReason("wrong_guess");
+      if (isExcludedFromBuzz) {
+        setMyExclusionReason((prev) => prev || "wrong_guess");
+      }
       setClickedWrongChoices((prev) => {
         if (!prev.includes(lastWrongGuess.answerText)) {
           return [...prev, lastWrongGuess.answerText];
@@ -779,7 +861,7 @@ export function GameView({
         return prev;
       });
     }
-  }, [lastWrongGuess, myPlayer]);
+  }, [lastWrongGuess, myPlayer, isExcludedFromBuzz]);
 
   const handleSurrender = useCallback(async () => {
     if (isSurrendering || isExcludedFromBuzz) return;
@@ -1030,12 +1112,29 @@ export function GameView({
       try {
         const res = await submitAnswer(answerText);
         if (res) {
+          if (res.isCorrect === false) {
+            setMyLastWrongGuess({
+              playerId: myPlayer?.id || "",
+              displayName: myPlayer?.displayName || "คุณ",
+              answerText,
+              reason: res.canRetry ? "retry" : "wrong_guess",
+            });
+            setClickedWrongChoices((prev) =>
+              prev.includes(answerText) ? prev : [...prev, answerText]
+            );
+          }
+
           if (res.isCorrect === false && res.canRetry) {
             setWrongAttemptFeedback(
               `❌ ยังไม่ถูกต้อง! (เหลือสิทธิ์ตอบอีก ${res.remainingAttempts ?? 0} ครั้ง)`
             );
             setDirectAnswer("");
             setShowSuggestions(false);
+            if (isProgressiveSlice && answerInputMode !== "multiple-choice") {
+              setTimeout(() => {
+                directInputRef.current?.focus();
+              }, 0);
+            }
           } else {
             setWrongAttemptFeedback(null);
             if (res.isCorrect === true) {
@@ -1055,7 +1154,7 @@ export function GameView({
         setIsSubmittingAnswer(false);
       }
     },
-    [submitAnswer, isExcludedFromBuzz]
+    [submitAnswer, isExcludedFromBuzz, myPlayer?.id, myPlayer?.displayName, isProgressiveSlice, answerInputMode]
   );
 
   // Direct answer state for AI Lyrics mode
@@ -1336,14 +1435,19 @@ export function GameView({
       <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 max-w-4xl lg:max-w-5xl mx-auto w-full z-10">
         {/* Wrong Guess Feedback Banner */}
         {gameMode === "audio-slice" ? (
-          lastWrongGuess?.playerId === myPlayer?.id ? (
-            <WrongGuessBanner
-              wrongGuess={lastWrongGuess}
-              showResumeCue={false}
-              gameMode={gameMode}
-              currentPlayerId={myPlayer?.id}
-            />
-          ) : null
+          (() => {
+            const activeMyWrongGuess =
+              myLastWrongGuess ||
+              (lastWrongGuess?.playerId === myPlayer?.id ? lastWrongGuess : null);
+            return activeMyWrongGuess ? (
+              <WrongGuessBanner
+                wrongGuess={activeMyWrongGuess}
+                showResumeCue={false}
+                gameMode={gameMode}
+                currentPlayerId={myPlayer?.id}
+              />
+            ) : null;
+          })()
         ) : (
           <WrongGuessBanner
             wrongGuess={lastWrongGuess}
@@ -1359,6 +1463,10 @@ export function GameView({
             song={revealedSong}
             winner={roundWinner}
             winners={roomRealtime.roundWinners}
+            wrongGuesses={wrongGuesses}
+            playerAttemptResult={playerAttemptResult}
+            myExclusionReason={myExclusionReason}
+            playerSubmissions={roomRealtime.roundPlayerSubmissions}
             players={players}
             currentPlayerId={myPlayer?.id}
             isHost={isHost}
@@ -1772,13 +1880,22 @@ export function GameView({
                         })}
                       </div>
                     </div>
-                  ) : myExclusionReason === "surrendered" || (!myExclusionReason && lastWrongGuess?.playerId !== myPlayer?.id) ? (
+                  ) : myExclusionReason === "surrendered" ? (
                     <div className="w-full p-3 lg:p-3.5 rounded-2xl bg-stone-500/15 border border-stone-400/40 text-stone-700 dark:text-stone-300 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 text-center shadow-sm animate-in fade-in">
                       <span>🏳️ คุณยอมแพ้ในข้อนี้แล้ว (รอข้อถัดไป)</span>
                     </div>
-                  ) : (
+                  ) : myExclusionReason === "wrong_guess" ||
+                    playerAttemptResult === "wrong_exhausted" ||
+                    lastWrongGuess?.playerId === myPlayer?.id ||
+                    wrongGuesses.some(
+                      (g) => g.playerId === myPlayer?.id && g.answerText !== "(ยอมแพ้)"
+                    ) ? (
                     <div className="w-full p-3 lg:p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 text-center shadow-sm animate-in fade-in">
                       <span>❌ คุณตอบผิดในข้อนี้แล้ว (รอข้อถัดไป)</span>
+                    </div>
+                  ) : (
+                    <div className="w-full p-3 lg:p-3.5 rounded-2xl bg-stone-500/15 border border-stone-400/40 text-stone-700 dark:text-stone-300 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 text-center shadow-sm animate-in fade-in">
+                      <span>🏳️ คุณยอมแพ้ในข้อนี้แล้ว (รอข้อถัดไป)</span>
                     </div>
                   )
                 )}

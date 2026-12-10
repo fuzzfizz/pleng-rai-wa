@@ -10,6 +10,29 @@ import { RealtimeBroadcastService } from "@/lib/services/realtime-broadcast";
 import { RedisService } from "@/lib/services/redis-service";
 import { isValidRoomCode } from "@/lib/room-code";
 
+function sanitizePlayerSubmissions(
+  subs?: Record<
+    string,
+    { playerId: string; isCorrect: boolean; answerText: string; scoreDelta: number }
+  >
+): Record<string, { playerId: string; isCorrect: boolean; answerText: string; scoreDelta: number }> {
+  if (!subs) return {};
+  const sanitized: Record<
+    string,
+    { playerId: string; isCorrect: boolean; answerText: string; scoreDelta: number }
+  > = {};
+  for (const [pid, s] of Object.entries(subs)) {
+    if (!s) continue;
+    sanitized[pid] = {
+      playerId: s.playerId || pid,
+      isCorrect: Boolean(s.isCorrect),
+      answerText: s.isCorrect ? s.answerText : s.answerText,
+      scoreDelta: typeof s.scoreDelta === "number" ? s.scoreDelta : 0,
+    };
+  }
+  return sanitized;
+}
+
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ code: string }> }
@@ -268,10 +291,10 @@ export async function POST(
       (typeof body.totalPlayers === "number" && body.totalPlayers > 0
         ? body.totalPlayers
         : undefined) ??
-      (room.players && room.players.length > 0
+      (room?.players && room.players.length > 0
         ? room.players.length
         : undefined) ??
-      (room.settings?.playerCount && room.settings.playerCount > 0
+      (room?.settings?.playerCount && room.settings.playerCount > 0
         ? room.settings.playerCount
         : undefined) ??
       (currentRoundState && Object.keys(currentRoundState.scores).length > 0
@@ -286,8 +309,8 @@ export async function POST(
       cleanDisplayName,
       cleanAnswerText,
       {
-        roomSettings: room.settings,
-        gameMode: room.settings.gameMode,
+        roomSettings: room?.settings || currentRoundState.settings,
+        gameMode: room?.settings?.gameMode || effectiveGameMode,
         totalPlayers,
       }
     );
@@ -421,8 +444,6 @@ export async function POST(
 
     // 2. Wait for all mode: Last active player answered, reveal round with winner (if any)
     if (result.shouldReveal) {
-      await RoomService.updateRoomStatus(cleanCode, "revealing");
-
       if (result.roundState && typeof RoomService.updateRoomRoundState === "function") {
         const serialized = RoomStateStore.serializeRoundState(result.roundState);
         RoomService.updateRoomRoundState(
@@ -452,6 +473,9 @@ export async function POST(
             ]
           : []);
 
+      const wrongGuesses = result.roundState?.wrongGuesses || [];
+      const playerSubmissions = sanitizePlayerSubmissions(result.roundState?.playerSubmissions);
+
       const revealPayload = {
         winnerPlayerId: winnerId,
         winnerDisplayName,
@@ -463,13 +487,14 @@ export async function POST(
         song: result.fullSong || currentRoundState?.currentSong,
         skipped: !winnerId,
         winners,
+        wrongGuesses,
+        playerSubmissions,
       };
 
-      await RealtimeBroadcastService.broadcast(
-        cleanCode,
-        "round_reveal",
-        revealPayload
-      );
+      await Promise.all([
+        RoomService.updateRoomStatus(cleanCode, "revealing"),
+        RealtimeBroadcastService.broadcast(cleanCode, "round_reveal", revealPayload),
+      ]);
 
       return NextResponse.json({
         success: true,
@@ -482,13 +507,13 @@ export async function POST(
         scores: result.scores,
         song: result.fullSong,
         winners,
+        wrongGuesses,
+        playerSubmissions,
       });
     }
 
     if (result.isCorrect) {
       // 3. Race mode: Correct Answer: update DB status to 'revealing' and sync round state
-      await RoomService.updateRoomStatus(cleanCode, "revealing");
-
       if (result.roundState && typeof RoomService.updateRoomRoundState === "function") {
         const serialized = RoomStateStore.serializeRoundState(result.roundState);
         RoomService.updateRoomRoundState(
@@ -516,11 +541,10 @@ export async function POST(
         song: result.fullSong,
       };
 
-      await RealtimeBroadcastService.broadcast(
-        cleanCode,
-        "round_reveal",
-        revealPayload
-      );
+      await Promise.all([
+        RoomService.updateRoomStatus(cleanCode, "revealing"),
+        RealtimeBroadcastService.broadcast(cleanCode, "round_reveal", revealPayload),
+      ]);
 
       return NextResponse.json({
         success: true,
@@ -557,6 +581,8 @@ export async function POST(
 
       // Check if all players answered wrong -> roundStatus transitioned to 'revealing' with no winner
       if (result.roundState?.roundStatus === "revealing") {
+        const wrongGuesses = result.roundState?.wrongGuesses || [];
+        const playerSubmissions = sanitizePlayerSubmissions(result.roundState?.playerSubmissions);
 
         const revealPayload = {
           winnerPlayerId: null,
@@ -567,6 +593,8 @@ export async function POST(
           scoreDelta: result.scoreDelta,
           scores: result.scores,
           song: result.fullSong || currentRoundState.currentSong,
+          wrongGuesses,
+          playerSubmissions,
         };
 
         await RealtimeBroadcastService.broadcast(
@@ -581,7 +609,8 @@ export async function POST(
           scoreDelta: result.scoreDelta,
           newScore: result.newScore,
           scores: result.scores,
-          wrongGuesses: result.roundState?.wrongGuesses || [],
+          wrongGuesses,
+          playerSubmissions,
           song: result.fullSong || currentRoundState.currentSong,
         });
       }

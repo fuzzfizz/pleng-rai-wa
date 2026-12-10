@@ -34,6 +34,7 @@ import { PodiumView } from "@/components/room/podium-view";
 import { getDeterministicAvatar } from "@/components/room/player-card";
 import { AvatarPicker, PRESET_AVATARS } from "@/components/common/avatar-picker";
 import { useAuth } from "@/hooks/use-auth";
+import { getAuthHeaders } from "@/lib/auth-client";
 import { DEMO_SONGS } from "@/lib/constants/demo-songs";
 import { loadPublicSongLibrary } from "@/lib/services/song-library-cache";
 import type { Player, RoomSettings, Song } from "@/types";
@@ -124,7 +125,9 @@ export function shouldAutoJoinRoom(params: {
   hasRealtimePlayer: boolean;
   isAuthenticated: boolean;
   hasDisplayName: boolean;
+  viewMode?: "tv" | "player";
 }): boolean {
+  if (params.viewMode === "tv") return false;
   return (
     params.isHydrated &&
     !params.isAuthLoading &&
@@ -205,6 +208,7 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
   const [isJoining, setIsJoining] = useState(false);
   const [isAutoJoining, setIsAutoJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [duplicateUserError, setDuplicateUserError] = useState<string | null>(null);
   const hasUserEditedNickname = useRef(false);
   const autoJoinAttemptedRef = useRef(false);
 
@@ -390,18 +394,21 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
     router.push("/");
   }, [sendLeaveSignal, router]);
 
-  // Listen for browser back navigation (popstate)
+  // Listen for browser back navigation (popstate) and tab/browser close (pagehide)
   useEffect(() => {
-    const handlePopState = () => {
+    const handleLeaveNavigation = () => {
+      if (viewMode === "tv") return;
       sendLeaveSignal();
     };
 
-    window.addEventListener("popstate", handlePopState);
+    window.addEventListener("popstate", handleLeaveNavigation);
+    window.addEventListener("pagehide", handleLeaveNavigation);
 
     return () => {
-      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener("popstate", handleLeaveNavigation);
+      window.removeEventListener("pagehide", handleLeaveNavigation);
     };
-  }, [sendLeaveSignal]);
+  }, [sendLeaveSignal, viewMode]);
 
   // Core join execution helper (used by both auto-join and manual guest join)
   const performJoin = useCallback(
@@ -418,11 +425,16 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
         setIsJoining(true);
       }
       setJoinError(null);
+      setDuplicateUserError(null);
 
       try {
+        const authHeaders = await getAuthHeaders();
         const res = await fetch("/api/room/join", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...authHeaders,
+          },
           body: JSON.stringify({
             roomCode: cleanCode,
             displayName: joinName.trim(),
@@ -433,6 +445,14 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
         const data = await res.json();
 
         if (!res.ok || !data.success) {
+          if (res.status === 409 || data.isDuplicateUser) {
+            const msg =
+              data.error ||
+              "บัญชีนี้กำลังเล่นอยู่ในห้องนี้จากอุปกรณ์หรือหน้าต่างอื่นแล้ว (ไม่สามารถเข้าเล่นพร้อมกัน 2 เครื่องด้วยบัญชีเดียวกันได้)";
+            setDuplicateUserError(msg);
+            setJoinError(msg);
+            return false;
+          }
           setJoinError(data.error || "ไม่สามารถเข้าร่วมห้องได้");
           return false;
         }
@@ -481,6 +501,7 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
       hasRealtimePlayer: Boolean(roomRealtime.myPlayer),
       isAuthenticated: Boolean(user || profile?.displayName),
       hasDisplayName: Boolean(profile?.displayName?.trim()),
+      viewMode,
     });
 
     if (canAutoJoin && !autoJoinAttemptedRef.current) {
@@ -497,6 +518,7 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
     user,
     profile?.displayName,
     profile?.avatar,
+    viewMode,
     performJoin,
   ]);
 
@@ -529,6 +551,40 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
   // 3. TV Party Mode: Spectator big-screen display
   if (viewMode === "tv") {
     return <TVView roomRealtime={roomRealtime} onLeaveRoom={handleLeave} />;
+  }
+
+  // 3.5 Duplicate User Session Blocking Card (same account already playing from another device/tab)
+  if (duplicateUserError) {
+    return (
+      <main className="min-h-screen w-full bg-[#FAF7F2] dark:bg-[#0c0a09] bg-radial-glow flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white/95 dark:bg-stone-900/95 border border-rose-500/40 rounded-3xl p-6 sm:p-8 text-center shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200">
+          <div className="w-16 h-16 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-500 flex items-center justify-center mx-auto mb-4">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <h2 className="text-xl sm:text-2xl font-black text-stone-900 dark:text-stone-100 mb-2">
+            บัญชีนี้กำลังเล่นอยู่ในห้องนี้แล้ว
+          </h2>
+          <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed mb-6">
+            {duplicateUserError}
+          </p>
+          <div className="space-y-3">
+            <Link
+              href={`/room/${cleanCode}?view=tv`}
+              className="w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-2xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-sm shadow-lg shadow-amber-500/20 transition-colors cursor-pointer"
+            >
+              <Tv className="w-4 h-4" />
+              <span>เปิดโหมดจอทีวี (TV View)</span>
+            </Link>
+            <Link
+              href="/"
+              className="w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-2xl bg-stone-900 dark:bg-stone-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-stone-900 font-bold text-sm transition-colors cursor-pointer"
+            >
+              <span>กลับหน้าหลัก</span>
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   // 4. Guest Nickname Entry Modal/Card (if no session exists for player mode)

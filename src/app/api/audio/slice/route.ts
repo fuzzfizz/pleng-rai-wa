@@ -10,6 +10,79 @@ import { getSongById } from "@/lib/services/song-service";
 import { getAudioStreamFromR2 } from "@/lib/r2";
 import type { Song } from "@/types";
 
+const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+interface CacheEntry<T> {
+  value: T;
+  cachedAt: number;
+}
+
+class MemoryLRUCache<T> {
+  private map = new Map<string, CacheEntry<T>>();
+
+  constructor(
+    private readonly maxEntries: number,
+    private readonly ttlMs: number = CACHE_TTL_MS
+  ) {}
+
+  getEntry(key: string): CacheEntry<T> | undefined {
+    const entry = this.map.get(key);
+    if (!entry) return undefined;
+    if (Date.now() - entry.cachedAt > this.ttlMs) {
+      this.map.delete(key);
+      return undefined;
+    }
+    // Refresh LRU order (move most-recently-used to end)
+    this.map.delete(key);
+    this.map.set(key, entry);
+    return entry;
+  }
+
+  get(key: string): T | undefined {
+    return this.getEntry(key)?.value;
+  }
+
+  set(key: string, value: T): void {
+    if (this.map.has(key)) {
+      this.map.delete(key);
+    } else if (this.map.size >= this.maxEntries) {
+      const oldestKey = this.map.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.map.delete(oldestKey);
+      }
+    }
+    this.map.set(key, { value, cachedAt: Date.now() });
+  }
+
+  clear(): void {
+    this.map.clear();
+  }
+}
+
+const songMetaCache = new MemoryLRUCache<Song | null>(50, CACHE_TTL_MS);
+const fullAudioCache = new MemoryLRUCache<{ buffer: Buffer; cachedAt: number }>(12, CACHE_TTL_MS);
+const slicedAudioCache = new MemoryLRUCache<{ buffer: Buffer; cachedAt: number }>(60, CACHE_TTL_MS);
+const inFlightAudioFetches = new Map<string, Promise<Buffer | null>>();
+
+type AudioSliceCacheControl = {
+  clear: () => void;
+  songMetaCache: MemoryLRUCache<Song | null>;
+  fullAudioCache: MemoryLRUCache<{ buffer: Buffer; cachedAt: number }>;
+  slicedAudioCache: MemoryLRUCache<{ buffer: Buffer; cachedAt: number }>;
+};
+
+(globalThis as typeof globalThis & { __audioSliceCaches?: AudioSliceCacheControl }).__audioSliceCaches = {
+  songMetaCache,
+  fullAudioCache,
+  slicedAudioCache,
+  clear: () => {
+    songMetaCache.clear();
+    fullAudioCache.clear();
+    slicedAudioCache.clear();
+    inFlightAudioFetches.clear();
+  },
+};
+
 /**
  * Helper to convert a Node.js Readable or Web ReadableStream into a Buffer.
  */
@@ -136,6 +209,47 @@ async function resolveAudioBuffer(id: string, song: Song | null): Promise<Buffer
 }
 
 /**
+ * Resolves full MP3 buffer with LRU memory cache and in-flight request deduplication.
+ */
+async function getOrResolveAudioBuffer(id: string, song: Song | null): Promise<Buffer | null> {
+  const cachedFull = fullAudioCache.get(id);
+  if (cachedFull && cachedFull.buffer.length > 0) {
+    return cachedFull.buffer;
+  }
+
+  const inFlight = inFlightAudioFetches.get(id);
+  if (inFlight) {
+    return await inFlight;
+  }
+
+  const fetchPromise = resolveAudioBuffer(id, song)
+    .then((buf) => {
+      if (buf && buf.length > 0) {
+        fullAudioCache.set(id, { buffer: buf, cachedAt: Date.now() });
+      }
+      return buf;
+    })
+    .finally(() => {
+      inFlightAudioFetches.delete(id);
+    });
+
+  inFlightAudioFetches.set(id, fetchPromise);
+  return await fetchPromise;
+}
+
+function buildAudioSliceResponse(buffer: Buffer): Response {
+  return new Response(new Uint8Array(buffer), {
+    status: 200,
+    headers: {
+      "Content-Type": "audio/mpeg",
+      "Content-Length": buffer.length.toString(),
+      "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+      "Accept-Ranges": "bytes",
+    },
+  });
+}
+
+/**
  * GET /api/audio/slice?id=uuid&start=number&duration=number
  * Dynamically slices and returns a frame-aligned MP3 audio chunk.
  */
@@ -153,12 +267,18 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Lookup song record if present in DB
+    // Lookup song record from LRU cache or DB
+    const cachedSongEntry = songMetaCache.getEntry(id);
     let song: Song | null = null;
-    try {
-      song = await getSongById(id);
-    } catch (err) {
-      console.warn(`[audio-slice] getSongById(${id}) warning:`, err);
+    if (cachedSongEntry !== undefined) {
+      song = cachedSongEntry.value;
+    } else {
+      try {
+        song = await getSongById(id);
+        songMetaCache.set(id, song);
+      } catch (err) {
+        console.warn(`[audio-slice] getSongById(${id}) warning:`, err);
+      }
     }
 
     // Determine startSec and durationSec
@@ -174,8 +294,15 @@ export async function GET(req: NextRequest) {
       durationSec = Math.max(0.1, parseFloat(durationParam));
     }
 
-    // Fetch full MP3 buffer
-    const fullBuffer = await resolveAudioBuffer(id, song);
+    // Return cached sliced chunk in <1ms if available
+    const sliceCacheKey = `${id}:${startSec}:${durationSec}`;
+    const cachedSlice = slicedAudioCache.get(sliceCacheKey);
+    if (cachedSlice && cachedSlice.buffer.length > 0) {
+      return buildAudioSliceResponse(cachedSlice.buffer);
+    }
+
+    // Fetch full MP3 buffer (using LRU cache + in-flight deduplication)
+    const fullBuffer = await getOrResolveAudioBuffer(id, song);
 
     if (!fullBuffer || fullBuffer.length === 0) {
       return NextResponse.json(
@@ -194,16 +321,10 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    slicedAudioCache.set(sliceCacheKey, { buffer: slicedBuffer, cachedAt: Date.now() });
+
     // Return pure audio/mpeg response with caching headers
-    return new Response(new Uint8Array(slicedBuffer), {
-      status: 200,
-      headers: {
-        "Content-Type": "audio/mpeg",
-        "Content-Length": slicedBuffer.length.toString(),
-        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
-        "Accept-Ranges": "bytes",
-      },
-    });
+    return buildAudioSliceResponse(slicedBuffer);
   } catch (error) {
     console.error("[audio-slice] Error processing audio slice request:", error);
     return NextResponse.json(

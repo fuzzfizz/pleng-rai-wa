@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { savePlayerSession, loadPlayerSession, clearPlayerSession } from "@/lib/session-storage";
 import { useAuth } from "@/hooks/use-auth";
+import { getAuthHeaders } from "@/lib/auth-client";
 
 export interface ActiveRoomItem {
   roomCode: string;
@@ -200,22 +201,36 @@ export function ActiveRoomsTable() {
     setJoinError(null);
 
     const userAvatar = profile?.avatar || "🦊";
+    const existingSession = loadPlayerSession(joiningRoom.roomCode);
 
     try {
+      const authHeaders = await getAuthHeaders();
       const res = await fetch("/api/room/join", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...authHeaders,
+        },
         body: JSON.stringify({
           roomCode: joiningRoom.roomCode,
           displayName: nickname,
           avatar: userAvatar,
           password: joinPassword.trim() || undefined,
+          ...(existingSession?.playerId ? { existingPlayerId: existingSession.playerId } : {}),
+          ...(existingSession?.sessionToken ? { existingSessionToken: existingSession.sessionToken } : {}),
         }),
       });
 
       const data = await res.json();
 
       if (!res.ok || !data.success) {
+        if (res.status === 409 || data.isDuplicateUser) {
+          setJoinError(
+            data.error ||
+              "บัญชีนี้กำลังเล่นอยู่ในห้องนี้จากอุปกรณ์หรือหน้าต่างอื่นแล้ว (ไม่สามารถเข้าเล่นพร้อมกัน 2 เครื่องด้วยบัญชีเดียวกันได้)"
+          );
+          return;
+        }
         setJoinError(data.error || "ไม่สามารถเข้าร่วมห้องได้");
         return;
       }

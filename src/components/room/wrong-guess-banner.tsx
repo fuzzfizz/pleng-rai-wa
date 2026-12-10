@@ -57,6 +57,9 @@ export function formatWrongGuessMessage(
   }
 
   const answer = wrongGuess.answerText || "";
+  if (isCurrentPlayer) {
+    return `❌ คุณตอบว่า '${answer}' (ยังไม่ถูกต้อง!)`;
+  }
   return `❌ ${name} ตอบว่า '${answer}' (ยังไม่ใช่!)`;
 }
 

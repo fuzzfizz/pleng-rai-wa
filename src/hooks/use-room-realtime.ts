@@ -85,6 +85,10 @@ export interface RoomRealtimeState {
   revealedHints: { genre?: string; year?: string; album?: string; artist?: string; level: number };
   playerHintLevels?: Record<string, number>;
   playerHints?: Record<string, { genre?: string; year?: string; album?: string; artist?: string }>;
+  roundPlayerSubmissions?: Record<
+    string,
+    { playerId: string; isCorrect: boolean; answerText?: string; scoreDelta?: number }
+  >;
   excludedPlayerIds?: string[];
   isConnected: boolean;
   isAudioPlaying: boolean;
@@ -188,6 +192,7 @@ export function createInitialRoomRealtimeState(
     revealedHints: { level: 0 },
     playerHintLevels: {},
     playerHints: {},
+    roundPlayerSubmissions: {},
     excludedPlayerIds: [],
     isConnected: false,
     isAudioPlaying: false,
@@ -401,6 +406,7 @@ export function reduceRoomRealtimeEvent(
           nextState.revealedHints = { level: 0 };
           nextState.playerHintLevels = {};
           nextState.playerHints = {};
+          nextState.roundPlayerSubmissions = {};
           nextState.excludedPlayerIds = [];
           nextState.remainingAttempts = undefined;
           nextState.isExcludedFromBuzz = false;
@@ -466,6 +472,17 @@ export function reduceRoomRealtimeEvent(
             }
           }
 
+          if (Array.isArray(payload?.wrongGuesses) && payload.wrongGuesses.length > 0) {
+            nextState.wrongGuesses = payload.wrongGuesses.map((g: any) => ({
+              playerId: g.playerId,
+              displayName: g.displayName || "ผู้เล่น",
+              answerText: g.answerText || "",
+              reason: g.reason,
+            }));
+          }
+          if (payload?.playerSubmissions && typeof payload.playerSubmissions === "object") {
+            nextState.roundPlayerSubmissions = payload.playerSubmissions;
+          }
           if (payload?.scores && typeof payload.scores === "object") {
             nextState.scores = { ...nextState.scores, ...payload.scores };
           }
@@ -540,6 +557,17 @@ export function reduceRoomRealtimeEvent(
             : singleWinner
             ? [singleWinner]
             : [];
+          if (Array.isArray(payload?.wrongGuesses) && payload.wrongGuesses.length > 0) {
+            nextState.wrongGuesses = payload.wrongGuesses.map((g: any) => ({
+              playerId: g.playerId,
+              displayName: g.displayName || "ผู้เล่น",
+              answerText: g.answerText || "",
+              reason: g.reason,
+            }));
+          }
+          if (payload?.playerSubmissions && typeof payload.playerSubmissions === "object") {
+            nextState.roundPlayerSubmissions = payload.playerSubmissions;
+          }
           if (payload?.scores && typeof payload.scores === "object") {
             nextState.scores = { ...nextState.scores, ...payload.scores };
           }
@@ -582,6 +610,7 @@ export function reduceRoomRealtimeEvent(
             nextState.revealedHints = { level: 0 };
             nextState.playerHintLevels = {};
             nextState.playerHints = {};
+            nextState.roundPlayerSubmissions = {};
             nextState.excludedPlayerIds = [];
             nextState.players = nextState.players.map((p) => ({ ...p, isLobbyReady: false }));
             if (nextState.myPlayer) {
@@ -1222,6 +1251,8 @@ export function useRoomRealtime(
       canRetry?: boolean;
       remainingAttempts?: number;
       scoreDelta?: number;
+      answerText?: string;
+      wrongGuesses?: WrongGuessRecord[];
       error?: string;
     }> => {
       if (!state.myPlayer) return { success: false, error: "no_player" };
@@ -1263,6 +1294,8 @@ export function useRoomRealtime(
               : typeof data.result?.scoreDelta === "number"
               ? data.result.scoreDelta
               : undefined,
+          answerText: typeof data.answerText === "string" ? data.answerText : undefined,
+          wrongGuesses: Array.isArray(data.wrongGuesses) ? data.wrongGuesses : undefined,
           error: data.error,
         };
       } catch (err: any) {
