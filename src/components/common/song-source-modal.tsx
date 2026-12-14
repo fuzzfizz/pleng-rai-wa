@@ -26,6 +26,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { AuthModal } from "@/components/auth/auth-modal";
 import { PlaylistService } from "@/lib/services/playlist-service";
 import { isPlaylistPlayable } from "@/components/playlist/playlist-utils";
+import { isSongEligibleForMode, type ModeEligibilityConfig } from "@/lib/song-eligibility";
 
 export const MIN_SONGS_TO_PLAY = 5;
 
@@ -38,6 +39,7 @@ export interface SongSourceModalProps {
   initialPlaylistSubTab?: "public" | "my";
   genres?: Genre[];
   eraCounts?: Record<string, number>;
+  modeConfig?: ModeEligibilityConfig;
 }
 
 export const FALLBACK_GENRES: Genre[] = [
@@ -129,6 +131,7 @@ export function SongSourceModal({
   initialPlaylistSubTab,
   genres: propGenres,
   eraCounts: propEraCounts,
+  modeConfig,
 }: SongSourceModalProps): React.JSX.Element | null {
   const { user, isGuest } = useAuth();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -268,6 +271,12 @@ export function SongSourceModal({
     }
   }, [isOpen, currentFilter, effectivePlaylists, user]);
 
+  // Playlist mode-compatibility cache: playlistId -> { total, eligible }
+  const [playlistCompatMap, setPlaylistCompatMap] = useState<
+    Record<string, { total: number; eligible: number }>
+  >({});
+  const [isCheckingPlaylistCompat, setIsCheckingPlaylistCompat] = useState(false);
+
   // Load Filter Options from API
   useEffect(() => {
     if (!isOpen || (propGenres !== undefined && propEraCounts !== undefined)) return;
@@ -277,20 +286,36 @@ export function SongSourceModal({
 
     async function fetchFilters() {
       try {
-        const res = await fetch("/api/songs/filters");
+        const params = new URLSearchParams();
+        if (modeConfig) {
+          params.set("gameMode", modeConfig.gameMode);
+          if (modeConfig.lyricsType) params.set("lyricsType", modeConfig.lyricsType);
+          if (modeConfig.sliceRandomRegion) {
+            params.set("sliceRandomRegion", modeConfig.sliceRandomRegion);
+          }
+          if (modeConfig.buzzerPlayRegion) {
+            params.set("buzzerPlayRegion", modeConfig.buzzerPlayRegion);
+          }
+        }
+        const queryStr = params.toString();
+        const res = await fetch(queryStr ? `/api/songs/filters?${queryStr}` : "/api/songs/filters");
         const data = await res.json();
         if (isMounted && data.success && data.filters) {
-          if (data.filters.genres && data.filters.genres.length > 0) {
-            setGenres(data.filters.genres);
+          if (Array.isArray(data.filters.genres)) {
+            if (modeConfig || data.filters.genres.length > 0) {
+              setGenres(data.filters.genres);
+            }
           }
-          if (data.filters.eras && data.filters.eras.length > 0) {
+          if (Array.isArray(data.filters.eras)) {
             const counts: Record<string, number> = {};
             for (const era of data.filters.eras) {
               if (typeof era.songCount === "number") {
                 counts[era.id] = era.songCount;
               }
             }
-            setEraCounts(counts);
+            if (modeConfig || data.filters.eras.length > 0) {
+              setEraCounts(counts);
+            }
           }
           if (data.filters.artists) {
             setArtists(data.filters.artists);
@@ -314,7 +339,50 @@ export function SongSourceModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen]);
+  }, [
+    isOpen,
+    propGenres,
+    propEraCounts,
+    modeConfig?.gameMode,
+    modeConfig?.lyricsType,
+    modeConfig?.sliceRandomRegion,
+    modeConfig?.buzzerPlayRegion,
+  ]);
+
+  // Check selected playlist compatibility for the active mode
+  useEffect(() => {
+    if (!isOpen || !modeConfig || draft.type !== "playlist" || !draft.playlistId) return;
+    const pid = draft.playlistId;
+    let isMounted = true;
+    setIsCheckingPlaylistCompat(true);
+
+    PlaylistService.getPlaylistById(pid)
+      .then((result) => {
+        if (!isMounted || !result) return;
+        const total = result.songs.length;
+        const eligible = result.songs.filter((s) => isSongEligibleForMode(s, modeConfig)).length;
+        setPlaylistCompatMap((prev) => ({
+          ...prev,
+          [pid]: { total, eligible },
+        }));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (isMounted) setIsCheckingPlaylistCompat(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    isOpen,
+    draft.type,
+    draft.playlistId,
+    modeConfig?.gameMode,
+    modeConfig?.lyricsType,
+    modeConfig?.sliceRandomRegion,
+    modeConfig?.buzzerPlayRegion,
+  ]);
 
   // Close on Escape key
   useEffect(() => {
@@ -406,9 +474,14 @@ export function SongSourceModal({
         (draft.album && draft.album.trim().length > 0)
       );
     }
-    if (draft.type === "playlist") return Boolean(draft.playlistId);
+    if (draft.type === "playlist") {
+      if (!draft.playlistId) return false;
+      const compat = playlistCompatMap[draft.playlistId];
+      if (modeConfig && compat && compat.eligible === 0) return false;
+      return true;
+    }
     return true;
-  }, [draft]);
+  }, [draft, modeConfig, playlistCompatMap]);
 
   const handleConfirm = () => {
     try {
@@ -1375,6 +1448,33 @@ export function SongSourceModal({
             </div>
           )}
         </div>
+
+        {/* Selected Playlist Mode Compatibility Banner */}
+        {modeConfig && draft.type === "playlist" && draft.playlistId && (
+          <div className="pt-2 shrink-0">
+            {isCheckingPlaylistCompat && !playlistCompatMap[draft.playlistId] ? (
+              <div className="text-xs text-stone-500 dark:text-stone-400 flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-100/70 dark:bg-stone-800/60">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>กำลังตรวจสอบความพร้อมของเพลงในเพลย์ลิสต์สำหรับโหมดนี้...</span>
+              </div>
+            ) : playlistCompatMap[draft.playlistId]?.eligible === 0 ? (
+              <div className="text-xs font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/20">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  เพลย์ลิสต์นี้ไม่สามารถเล่นในโหมดที่เลือกได้ (มีเพลงพร้อมเล่น 0/{playlistCompatMap[draft.playlistId].total} เพลง)
+                </span>
+              </div>
+            ) : playlistCompatMap[draft.playlistId] &&
+              playlistCompatMap[draft.playlistId].eligible < playlistCompatMap[draft.playlistId].total ? (
+              <div className="text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  เล่นได้ {playlistCompatMap[draft.playlistId].eligible} จาก {playlistCompatMap[draft.playlistId].total} เพลงในโหมดนี้ (เพลงที่ข้อมูลไม่ครบจะไม่ถูกสุ่มมาเล่น)
+                </span>
+              </div>
+            ) : null}
+          </div>
+        )}
 
         {/* Modal Footer / Confirm Button */}
         <div className="pt-4 border-t border-stone-200 dark:border-stone-800/80 flex items-center justify-end gap-3 shrink-0">

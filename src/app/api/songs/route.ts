@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getSongs } from "@/lib/services/song-service";
+import { getSongCapabilities } from "@/lib/song-eligibility";
 import { DEMO_SONGS } from "@/lib/constants/demo-songs";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,7 @@ export async function GET(req: NextRequest) {
       releaseYear: s.releaseYear,
       era: s.era,
       genre: s.genre,
+      capabilities: getSongCapabilities(s),
     }));
 
     return NextResponse.json(
@@ -53,6 +55,7 @@ export async function GET(req: NextRequest) {
       releaseYear: s.releaseYear,
       era: s.era,
       genre: s.genre,
+      capabilities: getSongCapabilities(s),
     }));
     return NextResponse.json(
       { success: true, songs: fallbackSongs, fallback: true },

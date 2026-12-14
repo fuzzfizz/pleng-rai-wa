@@ -26,6 +26,7 @@ import { soundEffects } from "@/lib/sound-effects";
 import { PROGRESSIVE_SLICE_STEPS } from "@/lib/audio-slice-utils";
 import { PlaylistService } from "@/lib/services/playlist-service";
 import { isPlaylistPlayable } from "@/components/playlist/playlist-utils";
+import { getModeEligibilityConfig, isSongEligibleForMode } from "@/lib/song-eligibility";
 import { useAuth } from "@/hooks/use-auth";
 import { SongSourceModal, getSongFilterLabel } from "@/components/common/song-source-modal";
 
@@ -247,6 +248,11 @@ export function HostSettingsModal({
   } | null>(null);
   const [isClampedWarning, setIsClampedWarning] = useState(false);
   const [isAllSongsOptionActive, setIsAllSongsOptionActive] = useState(false);
+  const [playlistModeCompat, setPlaylistModeCompat] = useState<{
+    playlistId: string;
+    total: number;
+    eligible: number;
+  } | null>(null);
 
   // Sync draft only when modal transitions from closed to open, so live presence/settings updates don't reset in-progress edits
   const prevIsOpenRef = React.useRef(isOpen);
@@ -273,11 +279,18 @@ export function HostSettingsModal({
     prevIsOpenRef.current = isOpen;
   }, [isOpen, settings]);
 
-  // Load song filter metadata
+  // Load song filter metadata for the active mode
   useEffect(() => {
     if (!isOpen) return;
     let isMounted = true;
-    fetch("/api/songs/filters")
+    const modeConfig = getModeEligibilityConfig(draft);
+    const params = new URLSearchParams();
+    params.set("gameMode", modeConfig.gameMode);
+    if (modeConfig.lyricsType) params.set("lyricsType", modeConfig.lyricsType);
+    if (modeConfig.sliceRandomRegion) params.set("sliceRandomRegion", modeConfig.sliceRandomRegion);
+    if (modeConfig.buzzerPlayRegion) params.set("buzzerPlayRegion", modeConfig.buzzerPlayRegion);
+
+    fetch(`/api/songs/filters?${params.toString()}`)
       .then((res) => res.json())
       .then((data) => {
         if (isMounted && data.success && data.filters) {
@@ -293,7 +306,13 @@ export function HostSettingsModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen]);
+  }, [
+    isOpen,
+    draft.gameMode,
+    draft.lyricsType,
+    draft.sliceRandomRegion,
+    draft.buzzerPlayRegion,
+  ]);
 
   // Normalize wait_all & buzzer maxWrongGuesses and multiple-choice timeout
   useEffect(() => {
@@ -495,6 +514,37 @@ export function HostSettingsModal({
     draft.totalRounds,
   ]);
 
+  // Check playlist mode compatibility when a playlist is selected in HostSettingsModal
+  useEffect(() => {
+    if (!isOpen || currentFilterConfig.type !== "playlist" || !targetPlaylistId) {
+      setPlaylistModeCompat(null);
+      return;
+    }
+    let isMounted = true;
+    const modeConfig = getModeEligibilityConfig(draft);
+    PlaylistService.getPlaylistById(targetPlaylistId)
+      .then((res) => {
+        if (!isMounted || !res) return;
+        const total = res.songs.length;
+        const eligible = res.songs.filter((s) => isSongEligibleForMode(s, modeConfig)).length;
+        setPlaylistModeCompat({ playlistId: targetPlaylistId, total, eligible });
+      })
+      .catch(() => {
+        if (isMounted) setPlaylistModeCompat(null);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    isOpen,
+    currentFilterConfig.type,
+    targetPlaylistId,
+    draft.gameMode,
+    draft.lyricsType,
+    draft.sliceRandomRegion,
+    draft.buzzerPlayRegion,
+  ]);
+
   if (!isOpen) return null;
 
   const isSelectedValid = Boolean(
@@ -502,9 +552,15 @@ export function HostSettingsModal({
   );
 
   const isPlaylistMode = currentFilterConfig.type === "playlist";
+  const isPlaylistModeIneligible = Boolean(
+    isPlaylistMode &&
+      playlistModeCompat &&
+      playlistModeCompat.playlistId === targetPlaylistId &&
+      playlistModeCompat.eligible === 0
+  );
   const isPlaylistInvalid =
     isPlaylistMode &&
-    (!selectedPlaylist || (!isLoadingPlaylists && !isSelectedValid));
+    (!selectedPlaylist || (!isLoadingPlaylists && !isSelectedValid) || isPlaylistModeIneligible);
 
   const isSaveDisabled =
     isSaving ||
@@ -1031,6 +1087,30 @@ export function HostSettingsModal({
               </div>
             </button>
 
+            {/* Warning if playlist mode was chosen but playlist has 0 eligible songs for this mode */}
+            {isPlaylistModeIneligible && playlistModeCompat && (
+              <div className="mt-2.5 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-600 dark:text-rose-400 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  เพลย์ลิสต์ที่เลือกไม่สามารถเล่นในโหมดนี้ได้ (มีเพลงพร้อมเล่น 0/{playlistModeCompat.total} เพลง) กรุณาเปลี่ยนโหมดหรือเลือกแหล่งเพลงใหม่
+                </span>
+              </div>
+            )}
+
+            {/* Info if playlist has some ineligible songs for this mode */}
+            {isPlaylistMode &&
+              !isPlaylistModeIneligible &&
+              playlistModeCompat &&
+              playlistModeCompat.playlistId === targetPlaylistId &&
+              playlistModeCompat.eligible < playlistModeCompat.total && (
+                <div className="mt-2.5 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>
+                    ในโหมดนี้เล่นได้ {playlistModeCompat.eligible} จาก {playlistModeCompat.total} เพลงในเพลย์ลิสต์ (เพลงที่ข้อมูลไม่ครบจะไม่ถูกสุ่ม)
+                  </span>
+                </div>
+              )}
+
             {/* Warning if playlist mode was chosen but playlist is invalid */}
             {isPlaylistMode && !selectedPlaylist && !isLoadingPlaylists && (
               <div className="mt-2 flex items-center gap-2 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs">
@@ -1417,6 +1497,7 @@ export function HostSettingsModal({
         onClose={() => setIsSongSourceModalOpen(false)}
         currentFilter={currentFilterConfig}
         playlists={playlists}
+        modeConfig={getModeEligibilityConfig(draft)}
         onSelectFilter={(newFilter) => {
           setDraft((prev) => ({
             ...prev,

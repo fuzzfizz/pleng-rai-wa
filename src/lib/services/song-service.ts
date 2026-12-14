@@ -3,6 +3,7 @@
 // ==========================================
 
 import { supabase, getServiceSupabase } from "@/lib/supabase";
+import { isSongEligibleForMode, type ModeEligibilityConfig } from "@/lib/song-eligibility";
 import type { Song, Genre } from "@/types";
 import type { SongRow, GenreRow, SongInsert } from "@/types/database";
 
@@ -352,6 +353,7 @@ export interface GetRandomSongsOptions {
   excludeIds?: string[];
   fallbackOnEmpty?: boolean;
   hasLyrics?: boolean;
+  modeConfig?: ModeEligibilityConfig;
 }
 
 export function songHasLyrics(s: any): boolean {
@@ -387,28 +389,44 @@ export interface SongFilterOptionsResponse {
 
 /**
  * Fetches available filter options (genres, eras, distinct artists, and total songs).
+ * When modeConfig is provided, counts and options only include songs eligible for that mode.
  */
-export async function getSongFilterOptions(): Promise<SongFilterOptionsResponse> {
+export async function getSongFilterOptions(
+  modeConfig?: ModeEligibilityConfig
+): Promise<SongFilterOptionsResponse> {
   const client = getDbClient();
+
+  const selectCols = modeConfig
+    ? "artist, genre_id, era, release_year, album, audio_url, hook_start_sec, lyrics_intro, lyrics_chorus, lyrics_full"
+    : "artist, genre_id, era, release_year, album";
 
   const [genresRes, songsRes, countRes] = await Promise.all([
     getGenres().catch(() => []),
     client
       .from("songs")
-      .select("artist, genre_id, era, release_year, album")
+      .select(selectCols)
       .order("artist", { ascending: true }),
     client
       .from("songs")
       .select("*", { count: "exact", head: true }),
   ]);
 
-  const songRows = (songsRes?.data as Array<{
+  const rawSongRows = (songsRes?.data as Array<{
     artist?: string | null;
     genre_id?: string | null;
     era?: string | null;
     release_year?: number | null;
     album?: string | null;
+    audio_url?: string | null;
+    hook_start_sec?: number | null;
+    lyrics_intro?: string | null;
+    lyrics_chorus?: string | null;
+    lyrics_full?: string | null;
   }>) || [];
+
+  const songRows = modeConfig
+    ? rawSongRows.filter((row) => isSongEligibleForMode(row, modeConfig))
+    : rawSongRows;
 
   const rawArtists = songRows
     .map((r) => r.artist?.trim())
@@ -511,7 +529,7 @@ export async function getSongFilterOptions(): Promise<SongFilterOptionsResponse>
     eras,
     artists: uniqueArtists,
     albums: uniqueAlbums,
-    totalSongs: countRes?.count ?? songRows.length,
+    totalSongs: modeConfig ? songRows.length : (countRes?.count ?? songRows.length),
   };
 }
 
@@ -549,13 +567,15 @@ export async function getRandomSongs(
       .filter((row) => row && row.songs)
       .map((row) => mapSongFromRow(row.songs!));
 
-    if (options?.hasLyrics) {
+    if (options?.modeConfig) {
+      playlistSongs = playlistSongs.filter((s) => isSongEligibleForMode(s, options.modeConfig!));
+    } else if (options?.hasLyrics) {
       playlistSongs = playlistSongs.filter(songHasLyrics);
     }
 
-    // Fallback if no songs are in playlist
+    // Fallback if no songs are in playlist (disabled when modeConfig is set or fallbackOnEmpty === false)
     if (playlistSongs.length === 0) {
-      if (options.fallbackOnEmpty === false) {
+      if (options.fallbackOnEmpty === false || options.modeConfig) {
         return [];
       }
       // Fall back to general song pool
@@ -650,7 +670,9 @@ export async function getRandomSongs(
     mapSongFromRow(row)
   );
 
-  if (options?.hasLyrics) {
+  if (options?.modeConfig) {
+    songs = songs.filter((s) => isSongEligibleForMode(s, options.modeConfig!));
+  } else if (options?.hasLyrics) {
     songs = songs.filter(songHasLyrics);
   }
 
@@ -667,8 +689,8 @@ export async function getRandomSongs(
     options?.yearEnd !== undefined
   );
 
-  // If filtered query returns 0 songs, gracefully fall back to full pool if fallbackOnEmpty !== false
-  if (songs.length === 0 && hasFilters && options?.fallbackOnEmpty !== false) {
+  // If filtered query returns 0 songs, gracefully fall back to full pool only when modeConfig is not set and fallbackOnEmpty !== false
+  if (songs.length === 0 && hasFilters && options?.fallbackOnEmpty !== false && !options?.modeConfig) {
     return getRandomSongs(count, {
       excludeIds: options?.excludeIds,
       fallbackOnEmpty: false,

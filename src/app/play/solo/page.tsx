@@ -1723,6 +1723,7 @@ function SoloPlayContent() {
         onClose={() => setIsSongSourceModalOpen(false)}
         currentFilter={selectedFilter}
         playlists={availablePlaylists}
+        modeConfig={{ gameMode, lyricsType }}
         onSelectFilter={handleApplyFilter}
       />
     </div>

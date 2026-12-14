@@ -6,6 +6,7 @@
 import { supabase, getServiceSupabase } from "@/lib/supabase";
 import { SongService } from "@/lib/services/song-service";
 import { DEMO_SONGS } from "@/lib/constants/demo-songs";
+import { getSongCapabilities } from "@/lib/song-eligibility";
 import { calculateSliceStart, type SongHookMetadata } from "@/lib/audio-slice-utils";
 import { isRedisAvailable, getRedisClient } from "@/lib/services/redis-service";
 import { createServerClient } from "@supabase/ssr";
@@ -288,6 +289,14 @@ export async function getDailySongForDate(dateStr: string): Promise<Song | null>
     if (pool.length === 0) {
       pool = DEMO_SONGS;
     }
+  }
+
+  // Only consider songs that have playable audio for daily audio challenge
+  const audioPool = pool.filter((s) => getSongCapabilities(s).hasAudio);
+  if (audioPool.length > 0) {
+    pool = audioPool;
+  } else if (!songPoolOverride) {
+    pool = DEMO_SONGS.filter((s) => getSongCapabilities(s).hasAudio);
   }
 
   if (pool.length === 0) {

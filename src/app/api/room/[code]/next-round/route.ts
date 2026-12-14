@@ -14,6 +14,7 @@ import { translateThaiToEnglishLiteral } from "@/lib/translate";
 import { calculateSliceStart, PROGRESSIVE_SLICE_STEPS } from "@/lib/audio-slice-utils";
 import { cleanLyricsForGame } from "@/lib/lyrics-cleaner";
 import { DEMO_SONGS } from "@/lib/constants/demo-songs";
+import { getModeEligibilityConfig, isSongEligibleForMode } from "@/lib/song-eligibility";
 import type { RoomSettings, Song, ChoiceOption } from "@/types";
 
 export async function POST(
@@ -226,8 +227,22 @@ export async function POST(
 
     const isLyricsMode =
       settings.gameMode === "ai-lyrics" || settings.gameMode === "translated-lyrics";
+    const modeConfig = getModeEligibilityConfig(settings);
+    const hasActiveFilter = Boolean(
+      filterPlaylistId ||
+        filterGenreId ||
+        (filterGenreIds && filterGenreIds.length > 0) ||
+        filterEra ||
+        (filterEraIds && filterEraIds.length > 0) ||
+        filterArtist ||
+        (filterArtists && filterArtists.length > 0) ||
+        filterAlbum ||
+        (filterAlbums && filterAlbums.length > 0) ||
+        filterYearStart !== undefined ||
+        filterYearEnd !== undefined
+    );
 
-    // Fetch random unplayed song
+    // Fetch random unplayed song strictly matching the active mode & filter
     const songs = await SongService.getRandomSongs(1, {
       genreId: filterGenreId,
       genreIds: filterGenreIds,
@@ -242,17 +257,17 @@ export async function POST(
       playlistId: filterPlaylistId,
       excludeIds: playedSongIds,
       hasLyrics: isLyricsMode ? true : undefined,
+      fallbackOnEmpty: false,
+      modeConfig,
     });
 
     let song: Song | null = songs && songs.length > 0 ? songs[0] : null;
 
     // If total database is empty (or returned 0 songs) and we haven't played songs yet,
-    // check if system can fall back to DEMO_SONGS
-    if (!song && playedSongIds.length === 0) {
+    // check if system can fall back to DEMO_SONGS (only when no specific filter/playlist was selected)
+    if (!song && playedSongIds.length === 0 && !hasActiveFilter) {
       const demoCandidate = DEMO_SONGS.find(
-        (s) =>
-          !playedSongIds.includes(s.id) &&
-          (!isLyricsMode || Boolean(s.lyricsFull?.trim() || s.lyricsChorus?.trim() || s.lyricsIntro?.trim()))
+        (s) => !playedSongIds.includes(s.id) && isSongEligibleForMode(s, modeConfig)
       );
 
       if (demoCandidate) {
@@ -271,9 +286,14 @@ export async function POST(
       await RoomService.updateRoomStatus(cleanCode, "game_over");
       RoomStateStore.setGameOver(cleanCode);
 
-      const noMoreSongsMessage = isLyricsMode
-        ? `เล่นครบทุกเพลงที่มีเนื้อเพลงในคลังแล้ว (รวม ${completedRounds} ข้อ)`
-        : `เล่นครบทุกเพลงในคลัง/เพลย์ลิสต์แล้ว (รวม ${completedRounds} ข้อ) สรุปคะแนนผู้ชนะ!`;
+      const noMoreSongsMessage =
+        completedRounds === 0
+          ? hasActiveFilter
+            ? "ไม่พบเพลงที่มีข้อมูลพร้อมเล่นสำหรับโหมดนี้ในหมวดหมู่/เพลย์ลิสต์ที่เลือก"
+            : "ไม่พบเพลงที่มีข้อมูลพร้อมเล่นสำหรับโหมดนี้ในคลังเพลง"
+          : isLyricsMode
+          ? `เล่นครบทุกเพลงที่มีเนื้อเพลงในคลังแล้ว (รวม ${completedRounds} ข้อ)`
+          : `เล่นครบทุกเพลงในคลัง/เพลย์ลิสต์แล้ว (รวม ${completedRounds} ข้อ) สรุปคะแนนผู้ชนะ!`;
 
       await RealtimeBroadcastService.broadcast(cleanCode, "game_over", {
         gameOver: true,
@@ -293,23 +313,18 @@ export async function POST(
       });
     }
 
-    // If in lyrics mode and song has no lyrics in any field, check fallback to DEMO_SONGS with lyrics
-    if (
-      isLyricsMode &&
-      !song.lyricsFull?.trim() &&
-      !song.lyricsChorus?.trim() &&
-      !song.lyricsIntro?.trim()
-    ) {
-      const demoWithLyrics = DEMO_SONGS.find(
-        (s) =>
-          !playedSongIds.includes(s.id) &&
-          Boolean(s.lyricsFull?.trim() || s.lyricsChorus?.trim() || s.lyricsIntro?.trim())
-      );
+    // Guard against ineligible songs (e.g. mocked/legacy return missing required mode content)
+    if (!isSongEligibleForMode(song, modeConfig)) {
+      const demoEligible = !hasActiveFilter
+        ? DEMO_SONGS.find(
+            (s) => !playedSongIds.includes(s.id) && isSongEligibleForMode(s, modeConfig)
+          )
+        : undefined;
 
-      if (demoWithLyrics) {
-        song = demoWithLyrics;
+      if (demoEligible) {
+        song = demoEligible;
       } else {
-        // No demo songs with lyrics available either - end game cleanly rather than mismatching lyrics
+        // No eligible songs available - end game cleanly rather than mismatching or falling back across parts
         const finalScores =
           (existingRoundState?.scores && Object.keys(existingRoundState.scores).length > 0)
             ? existingRoundState.scores
@@ -320,7 +335,14 @@ export async function POST(
         await RoomService.updateRoomStatus(cleanCode, "game_over");
         RoomStateStore.setGameOver(cleanCode);
 
-        const noMoreSongsMessage = `เล่นครบทุกเพลงที่มีเนื้อเพลงในคลังแล้ว (รวม ${completedRounds} ข้อ)`;
+        const noMoreSongsMessage =
+          completedRounds === 0
+            ? hasActiveFilter
+              ? "ไม่พบเพลงที่มีข้อมูลพร้อมเล่นสำหรับโหมดนี้ในหมวดหมู่/เพลย์ลิสต์ที่เลือก"
+              : "ไม่พบเพลงที่มีข้อมูลพร้อมเล่นสำหรับโหมดนี้ในคลังเพลง"
+            : isLyricsMode
+            ? `เล่นครบทุกเพลงที่มีเนื้อเพลงในคลังแล้ว (รวม ${completedRounds} ข้อ)`
+            : `เล่นครบทุกเพลงในคลัง/เพลย์ลิสต์แล้ว (รวม ${completedRounds} ข้อ) สรุปคะแนนผู้ชนะ!`;
 
         await RealtimeBroadcastService.broadcast(cleanCode, "game_over", {
           gameOver: true,
@@ -377,15 +399,14 @@ export async function POST(
 
     let rawThai = "";
     if (settings.gameMode === "translated-lyrics") {
-      // Translated lyrics mode: always use full song lyrics so players read and find the hook themselves!
-      rawThai = song.lyricsFull || song.lyricsChorus || song.lyricsIntro || "";
+      // Translated lyrics mode: strictly use full song lyrics
+      rawThai = song.lyricsFull || "";
     } else if (settings.lyricsType === "full") {
-      rawThai = song.lyricsFull || song.lyricsChorus || song.lyricsIntro || "";
+      rawThai = song.lyricsFull || "";
     } else if (settings.lyricsType === "intro") {
-      rawThai = song.lyricsIntro || song.lyricsChorus || song.lyricsFull || "";
+      rawThai = song.lyricsIntro || "";
     } else {
-      // Default to chorus; if song doesn't have chorus, fallback to lyricsFull!
-      rawThai = song.lyricsChorus || song.lyricsFull || song.lyricsIntro || "";
+      rawThai = song.lyricsChorus || "";
     }
 
     // Strip song title and artist header lines

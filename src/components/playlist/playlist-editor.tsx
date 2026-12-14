@@ -29,6 +29,7 @@ import {
 import type { Playlist, Song } from "@/types";
 import { PlaylistService } from "@/lib/services/playlist-service";
 import { getSongs } from "@/lib/services/song-service";
+import { getMissingContentLabels } from "@/lib/song-eligibility";
 import {
   reorderSongs,
   formatPlaylistDuration,
@@ -600,6 +601,15 @@ export function PlaylistEditor({
                         <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
                           {song.artist}
                         </p>
+                        {(() => {
+                          const missing = getMissingContentLabels(song);
+                          if (missing.length === 0) return null;
+                          return (
+                            <p className="text-[10px] text-amber-600 dark:text-amber-400 truncate mt-0.5">
+                              ⚠ {missing.join(" • ")}
+                            </p>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -710,6 +720,15 @@ export function PlaylistEditor({
                             </span>
                           )}
                         </p>
+                        {(() => {
+                          const missing = getMissingContentLabels(song);
+                          if (missing.length === 0) return null;
+                          return (
+                            <p className="text-[10px] text-amber-600 dark:text-amber-400 truncate mt-0.5">
+                              ⚠ {missing.join(" • ")}
+                            </p>
+                          );
+                        })()}
                       </div>
                     </div>
 
