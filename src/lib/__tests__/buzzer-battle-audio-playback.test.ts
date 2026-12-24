@@ -4,6 +4,7 @@ import { prepareSettingsPayload } from "@/components/room/host-settings-modal";
 import { shouldLoopAudio } from "@/components/room/game-view";
 import { formatSettingsSummary } from "@/components/room/lobby-view";
 import { RoomStateStore } from "@/lib/room-state-store";
+import { DEMO_SONGS } from "@/lib/constants/demo-songs";
 import { SongService } from "@/lib/services/song-service";
 import { RealtimeBroadcastService } from "@/lib/services/realtime-broadcast";
 import { POST as nextRoundHandler } from "@/app/api/room/[code]/next-round/route";
@@ -203,7 +204,7 @@ describe("Buzzer Battle Audio Playback & Settings (should fix.md)", () => {
       expect(state?.sliceDurationSec).toBe(300);
     });
 
-    it("falls back to 0 if song hookStartSec is 0 or negative", async () => {
+    it("falls back to the demo song's hook when an unfiltered room receives a song without a hook", async () => {
       const songWithoutHook: Song = {
         ...mockSong,
         hookStartSec: 0,
@@ -235,8 +236,12 @@ describe("Buzzer Battle Audio Playback & Settings (should fix.md)", () => {
       expect(response.status).toBe(200);
       expect(data.success).toBe(true);
 
+      const demoSong = DEMO_SONGS[0];
       const state = RoomStateStore.getRoomRoundState(roomCode);
-      expect(state?.sliceStartSec).toBe(0);
+      expect(state?.sliceStartSec).toBe(demoSong.hookStartSec);
+      expect(state?.sliceUrl).toBe(
+        `/api/audio/slice?id=${encodeURIComponent(demoSong.id)}&start=${demoSong.hookStartSec}&duration=${demoSong.durationSec}`
+      );
     });
   });
 

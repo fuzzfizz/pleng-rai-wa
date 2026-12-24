@@ -511,6 +511,15 @@ describe("Daily Challenge Feature: Gameplay Screen (src/app/daily/page.tsx)", ()
   // 6. Daily Archive Drawer / Modal
   // =========================================================================
   describe("6. Daily Archive Drawer / Modal", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-11-13T05:00:00.000Z"));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it("renders interactive monthly calendar grid with month/year header, days of week, shortcut and legend without list view tabs", () => {
       const pastDates = ["2026-11-13", "2026-11-12"];
       const attemptsByDate = new Map<string, DailyAttempt>();
