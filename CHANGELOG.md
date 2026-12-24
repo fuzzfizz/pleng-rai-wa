@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- Added an audio review mode to the admin song library. It loads the full catalog, lets reviewers play each stored recording and jump to its hook, and exports browser-saved findings as CSV.
+
 ## [v1.4.3] - 2026-12-10
 
 ### Fixed

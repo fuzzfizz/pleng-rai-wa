@@ -35,6 +35,9 @@ import {
   BatchExtractedSongItem,
 } from "@/lib/ai-extractor";
 import SongEditModal from "@/components/admin/song-edit-modal";
+import AudioReview from "@/components/admin/audio-review";
+
+const REVIEW_PAGE_SIZE = 100;
 
 export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<"import" | "batch" | "library" | "settings">("import");
@@ -106,9 +109,41 @@ export default function AdminPage() {
   const [songs, setSongs] = useState<Song[]>([]);
   const [isLoadingSongs, setIsLoadingSongs] = useState(false);
   const [librarySearch, setLibrarySearch] = useState("");
+  const [reviewMode, setReviewMode] = useState(false);
+  const [reviewSongs, setReviewSongs] = useState<Song[] | null>(null);
+  const [reviewLoadFailed, setReviewLoadFailed] = useState(false);
+  const [reviewLoadAttempt, setReviewLoadAttempt] = useState(0);
   const [playingSongId, setPlayingSongId] = useState<string | null>(null);
   const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(null);
   const [editingSong, setEditingSong] = useState<Song | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== "library" || !reviewMode) return;
+
+    const controller = new AbortController();
+    const loadReviewSongs = async () => {
+      const songsById = new Map<string, Song>();
+      for (let offset = 0; ; offset += REVIEW_PAGE_SIZE) {
+        const response = await fetch(
+          `/api/admin/songs?limit=${REVIEW_PAGE_SIZE}&offset=${offset}`,
+          { signal: controller.signal, cache: "no-store" },
+        );
+        const data = await response.json();
+        if (!response.ok || !data.success || !Array.isArray(data.songs)) {
+          throw new Error("Could not load the song catalog");
+        }
+        const page: Song[] = data.songs;
+        for (const song of page) songsById.set(song.id, song);
+        if (page.length < REVIEW_PAGE_SIZE) break;
+      }
+      if (!controller.signal.aborted) setReviewSongs([...songsById.values()]);
+    };
+
+    void loadReviewSongs().catch(() => {
+      if (!controller.signal.aborted) setReviewLoadFailed(true);
+    });
+    return () => controller.abort();
+  }, [activeTab, reviewMode, reviewLoadAttempt]);
 
   // Room Cleanup State
   const [isCleaningRooms, setIsCleaningRooms] = useState(false);
@@ -1340,6 +1375,48 @@ export default function AdminPage() {
 
         {/* TAB 2: Song Library */}
         {activeTab === "library" && (
+          <div className="mb-4 flex items-center justify-end gap-3">
+            <button
+              type="button"
+              aria-pressed={reviewMode}
+              onClick={() => {
+                audioElement?.pause();
+                setPlayingSongId(null);
+                setReviewLoadFailed(false);
+                setReviewSongs(null);
+                setReviewMode(!reviewMode);
+              }}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-500 px-4 text-sm font-bold text-stone-950 hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
+            >
+              {reviewMode ? <ArrowLeft className="size-4" /> : <Volume2 className="size-4" />}
+              {reviewMode ? "กลับคลังเพลง" : "ตรวจไฟล์เสียง"}
+            </button>
+          </div>
+        )}
+        {activeTab === "library" && reviewMode && (
+          reviewLoadFailed ? (
+            <div role="alert" className="rounded-xl border border-rose-300 p-4 text-sm dark:border-rose-900">
+              โหลดคลังเพลงสำหรับตรวจไฟล์เสียงไม่สำเร็จ
+              <button
+                type="button"
+                className="ms-3 min-h-[44px] font-semibold underline underline-offset-4"
+                onClick={() => {
+                  setReviewLoadFailed(false);
+                  setReviewLoadAttempt((attempt) => attempt + 1);
+                }}
+              >
+                ลองอีกครั้ง
+              </button>
+            </div>
+          ) : reviewSongs ? (
+            <AudioReview songs={reviewSongs} />
+          ) : (
+            <p role="status" className="py-12 text-center text-sm text-stone-500 dark:text-stone-400">
+              กำลังโหลดเพลงทั้งคลัง…
+            </p>
+          )
+        )}
+        {activeTab === "library" && !reviewMode && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="relative w-full sm:w-72">

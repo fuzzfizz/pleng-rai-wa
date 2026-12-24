@@ -18,9 +18,14 @@ export async function GET(req: NextRequest) {
     const albums = albumsParam ? albumsParam.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
     const searchQuery = searchParams.get("q") || undefined;
     const limitParam = searchParams.get("limit");
-    const limit = limitParam ? Math.min(500, Math.max(1, Number(limitParam) || 100)) : 100;
+    const limit = limitParam ? Math.min(500, Math.max(1, Math.trunc(Number(limitParam)) || 100)) : 100;
+    const offsetParam = searchParams.get("offset");
+    const offset = offsetParam === null ? undefined : Number(offsetParam);
+    if (offset !== undefined && (offset < 0 || !Number.isSafeInteger(offset + limit) || !Number.isInteger(offset))) {
+      return NextResponse.json({ error: "Invalid offset" }, { status: 400 });
+    }
 
-    const songs = await getSongs({ genreId, era, artist, artists, album, albums, searchQuery, limit });
+    const songs = await getSongs({ genreId, era, artist, artists, album, albums, searchQuery, limit, offset });
     return NextResponse.json({ success: true, songs });
   } catch (error) {
     console.error("Fetch songs error:", error);

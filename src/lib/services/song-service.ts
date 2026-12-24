@@ -142,6 +142,7 @@ export function mapSongToRow(song: Partial<Song> | Record<string, any>): SongIns
 export interface SongFilter {
   genreId?: string;
   limit?: number;
+  offset?: number;
   era?: string;
   artist?: string;
   artists?: string[];
@@ -213,7 +214,9 @@ export async function getSongs(filter?: SongFilter): Promise<Song[]> {
     query = query.or(`title.ilike.%${filter.searchQuery}%,artist.ilike.%${filter.searchQuery}%`);
   }
 
-  if (filter?.limit && filter.limit > 0) {
+  if (filter?.limit && filter.limit > 0 && filter.offset !== undefined) {
+    query = query.order("id").range(filter.offset, filter.offset + filter.limit - 1);
+  } else if (filter?.limit && filter.limit > 0) {
     query = query.limit(filter.limit);
   }
 
