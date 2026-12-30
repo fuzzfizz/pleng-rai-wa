@@ -294,10 +294,11 @@ export function splitTextIntoChunks(text: string, maxLength: number = 200): stri
 // Global session tracking and keepalive timer to prevent Chromium speech synthesis stalling
 let currentSpeechSessionId = 0;
 let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
+let speechPaused = false;
 
 function startKeepAlive() {
   stopKeepAlive();
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  if (speechPaused || typeof window === "undefined" || !("speechSynthesis" in window)) return;
   keepAliveTimer = setInterval(() => {
     if (typeof window !== "undefined" && window.speechSynthesis?.speaking) {
       try {
@@ -335,6 +336,7 @@ export function isSpeaking(): boolean {
  * (both Web Speech Synthesis and HTML5 Audio fallback).
  */
 export function stopSpeaking(): void {
+  speechPaused = false;
   currentSpeechSessionId++;
   stopKeepAlive();
 
@@ -352,9 +354,31 @@ export function stopSpeaking(): void {
 
   try {
     window.speechSynthesis.cancel();
+    if (window.speechSynthesis.paused) window.speechSynthesis.resume();
   } catch {}
 
   activeUtterance = null;
+}
+
+/** Preserve the current speech chunk and its playback position for a room pause. */
+export function setSpeechPaused(paused: boolean): void {
+  if (paused === speechPaused || (!activeAudio && !activeUtterance)) return;
+  speechPaused = paused;
+  if (activeAudio) {
+    const audio = activeAudio;
+    if (paused) audio.pause();
+    else audio.play()?.catch(() => {
+      if (activeAudio === audio && !speechPaused) stopSpeaking();
+    });
+  } else if (isSpeechSupported()) {
+    if (paused) {
+      stopKeepAlive();
+      window.speechSynthesis.pause();
+    } else {
+      window.speechSynthesis.resume();
+      startKeepAlive();
+    }
+  }
 }
 
 /**
@@ -643,6 +667,7 @@ export function speakLyrics(
  * Convenient bundled TTS reader object.
  */
 export const ttsReader = {
+  setSpeechPaused,
   getThaiVoices,
   getEnglishVoices,
   hasGenuineFemaleThaiVoice,

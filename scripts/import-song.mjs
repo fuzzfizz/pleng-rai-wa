@@ -8,8 +8,9 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { createClient } from "@supabase/supabase-js";
 import { extractSongMetadata } from "../src/lib/ai-extractor.ts";
+import { filterThaiSongs, songRestriction } from "../src/lib/thai-song.ts";
 import { downloadAndProcessYoutube, cleanupTempAudio } from "../src/lib/audio-downloader.ts";
-import { cleanLyricsForGame, extractIntroLyrics } from "../src/lib/lyrics-cleaner.ts";
+import { cleanLyricsForGame, extractIntroLyrics, hasVocalLyrics, isInstrumentalVersion, missingVocalsMessage } from "../src/lib/lyrics-cleaner.ts";
 import { uploadAudioToR2 } from "../src/lib/r2.ts";
 
 /**
@@ -119,17 +120,23 @@ export async function main() {
 
   // 1. Extract metadata via Gemini AI
   const metadata = await extractSongMetadata(targetQuery);
+  if (!(await filterThaiSongs([metadata])).length) throw new Error(songRestriction);
 
-  // Hook override determination
+  if (isInstrumentalVersion(metadata.title, targetQuery) ||
+      !hasVocalLyrics(flags.lyrics?.trim() || metadata.lyricsFull, flags.lyricsIntro?.trim() || metadata.lyricsIntro, metadata.lyricsChorus)) {
+    throw new Error(missingVocalsMessage);
+  }
+
+  // Hook times are entered manually during review.
   const hookStart =
     flags.hookStart !== undefined && !isNaN(Number(flags.hookStart))
       ? Number(flags.hookStart)
-      : (metadata.hookStartSec || 0);
+      : 0;
 
   const hookEnd =
     flags.hookEnd !== undefined && !isNaN(Number(flags.hookEnd))
       ? Number(flags.hookEnd)
-      : (metadata.hookEndSec || 0);
+      : 0;
 
   // Direct URL detection & YouTube audio target resolution
   const isDirectUrl = /^https?:\/\//i.test(targetQuery);

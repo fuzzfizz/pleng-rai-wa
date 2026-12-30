@@ -83,7 +83,7 @@ export function formatSettingsSummary(settings: RoomSettings): string {
         ? "ท่อนเปิด"
         : "ท่อนฮุก"
       : settings.sliceType === "progressive" || !settings.sliceType
-      ? "เสี้ยววินาที: ไต่ระดับ (0.1s - 4.0s)"
+      ? "เสี้ยววินาที: ไต่ระดับ (1s - 5s)"
       : `${settings.sliceDurationSec || 2.0} วินาที`;
 
   const inputLabel =

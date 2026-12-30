@@ -13,7 +13,7 @@ import {
   normalizeSongForClient,
   sanitizeRoundState,
 } from "@/lib/room-state-store";
-import { sanitizeRoomState } from "@/app/api/room/[code]/state/route";
+import { sanitizeRoomState } from "@/app/api/room/[code]/state/sanitize-room-state";
 import type { SongRow } from "@/types/database";
 import type { Song, RoomSettings } from "@/types";
 
@@ -112,6 +112,9 @@ describe("Task 2: Lyrics Full & Next-Round Fallback Logic", () => {
       let updatedPayload: any = null;
       const mockClient = {
         from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({ data: { id: "song-1", metadata: { playReady: true } }, error: null }),
           update: vi.fn((data: any) => {
             updatedPayload = data;
             return {

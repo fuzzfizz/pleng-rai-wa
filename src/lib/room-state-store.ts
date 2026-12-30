@@ -76,6 +76,9 @@ export interface RoomRoundState {
   playerHintLevels?: Record<string, number>;
   playerHints?: Record<string, { genre?: string; year?: string; album?: string; artist?: string }>;
   startedAt?: string;
+  pausedAt?: string | null;
+  totalPausedMs?: number;
+  pauseRevision?: number;
 }
 
 export interface BuzzResult {
@@ -221,6 +224,9 @@ export class RoomStateStore {
       lyrics: state.lyrics,
       choices: state.choices,
       startedAt: state.startedAt,
+      pausedAt: state.pausedAt ?? null,
+      totalPausedMs: state.totalPausedMs ?? 0,
+      pauseRevision: state.pauseRevision ?? 0,
       playerSliceSteps: state.playerSliceSteps ? { ...state.playerSliceSteps } : {},
       roomSliceStep: state.roomSliceStep ?? 1,
     };
@@ -256,7 +262,8 @@ export class RoomStateStore {
 
     const isStale =
       Boolean(existing) &&
-      ((typeof dbRoundState?.currentRound === "number" &&
+      (((dbRoundState?.pauseRevision ?? 0) > (existing?.pauseRevision ?? 0)) ||
+       (typeof dbRoundState?.currentRound === "number" &&
         dbRoundState.currentRound !== (existing?.currentRound || 0)) ||
        (Array.isArray(room.played_song_ids) &&
         room.played_song_ids.length !== (existing?.currentRound || 0)) ||
@@ -419,6 +426,9 @@ export class RoomStateStore {
         typeof dbRoundState?.roomSliceStep === "number"
           ? dbRoundState.roomSliceStep
           : 1,
+      pausedAt: dbRoundState?.pausedAt ?? null,
+      totalPausedMs: dbRoundState?.totalPausedMs ?? 0,
+      pauseRevision: dbRoundState?.pauseRevision ?? 0,
       startedAt: dbRoundState?.startedAt || new Date().toISOString(),
     };
 
@@ -1418,7 +1428,7 @@ export class RoomStateStore {
         state.settings?.roundTimeoutSec ||
         15);
     const roundStartedTime = state.startedAt ? new Date(state.startedAt).getTime() : 0;
-    const elapsedSec = roundStartedTime > 0 ? (Date.now() - roundStartedTime) / 1000 : 0;
+    const elapsedSec = roundStartedTime > 0 ? (Date.now() - roundStartedTime - (state.totalPausedMs ?? 0)) / 1000 : 0;
 
     // A timeout triggers immediate reveal if:
     // 1. Single player room (effectiveTotalPlayers <= 1)

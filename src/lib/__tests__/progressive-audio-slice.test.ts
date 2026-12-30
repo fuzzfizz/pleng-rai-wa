@@ -37,68 +37,68 @@ describe("Progressive Audio Slice - Constants & Utilities", () => {
 
     expect(PROGRESSIVE_SLICE_STEPS[0]).toEqual({
       step: 1,
-      durationSec: 0.1,
+      durationSec: 1,
       points: 100,
-      label: "0.1s",
+      label: "1s",
     });
 
     expect(PROGRESSIVE_SLICE_STEPS[1]).toEqual({
       step: 2,
-      durationSec: 0.5,
+      durationSec: 2,
       points: 80,
-      label: "0.5s",
+      label: "2s",
     });
 
     expect(PROGRESSIVE_SLICE_STEPS[2]).toEqual({
       step: 3,
-      durationSec: 1.0,
+      durationSec: 3,
       points: 60,
-      label: "1.0s",
+      label: "3s",
     });
 
     expect(PROGRESSIVE_SLICE_STEPS[3]).toEqual({
       step: 4,
-      durationSec: 2.0,
+      durationSec: 4,
       points: 40,
-      label: "2.0s",
+      label: "4s",
     });
 
     expect(PROGRESSIVE_SLICE_STEPS[4]).toEqual({
       step: 5,
-      durationSec: 4.0,
+      durationSec: 5,
       points: 20,
-      label: "4.0s",
+      label: "5s",
     });
   });
 
   describe("getProgressiveStep", () => {
     it("returns correct config for valid step numbers (1 to 5)", () => {
-      expect(getProgressiveStep(1).durationSec).toBe(0.1);
+      expect(getProgressiveStep(1).durationSec).toBe(1);
       expect(getProgressiveStep(1).points).toBe(100);
 
-      expect(getProgressiveStep(2).durationSec).toBe(0.5);
+      expect(getProgressiveStep(2).durationSec).toBe(2);
       expect(getProgressiveStep(2).points).toBe(80);
 
-      expect(getProgressiveStep(3).durationSec).toBe(1.0);
+      expect(getProgressiveStep(3).durationSec).toBe(3);
       expect(getProgressiveStep(3).points).toBe(60);
 
-      expect(getProgressiveStep(4).durationSec).toBe(2.0);
+      expect(getProgressiveStep(4).durationSec).toBe(4);
       expect(getProgressiveStep(4).points).toBe(40);
 
-      expect(getProgressiveStep(5).durationSec).toBe(4.0);
+      expect(getProgressiveStep(5).durationSec).toBe(5);
       expect(getProgressiveStep(5).points).toBe(20);
     });
 
     it("clamps step <= 0 to step 1", () => {
       expect(getProgressiveStep(0).step).toBe(1);
       expect(getProgressiveStep(-3).step).toBe(1);
-      expect(getProgressiveStep(0).durationSec).toBe(0.1);
+      expect(getProgressiveStep(0).durationSec).toBe(1);
     });
 
     it("clamps step > 5 to step 5", () => {
       expect(getProgressiveStep(6).step).toBe(5);
       expect(getProgressiveStep(10).step).toBe(5);
-      expect(getProgressiveStep(6).durationSec).toBe(4.0);
+      expect(getProgressiveStep(6).durationSec).toBe(5);
       expect(getProgressiveStep(6).points).toBe(20);
     });
 
@@ -200,40 +200,40 @@ describe("Progressive Audio Slice - RoomStateStore Integration", () => {
     RoomStateStore.initRound(ROOM_CODE, 1, MOCK_SONG, settings);
 
     // Initial state: player is implicitly at step 1
-    // 1st advance -> step 2 (0.5s, 80 pts)
+    // 1st advance -> step 2 (2s, 80 pts)
     const adv1 = RoomStateStore.advancePlayerSliceStep(ROOM_CODE, PLAYER_1);
     expect(adv1).toEqual({
       success: true,
       step: 2,
-      durationSec: 0.5,
+      durationSec: 2,
       points: 80,
     });
     expect(RoomStateStore.getRoomRoundState(ROOM_CODE)?.playerSliceSteps?.[PLAYER_1]).toBe(2);
 
-    // 2nd advance -> step 3 (1.0s, 60 pts)
+    // 2nd advance -> step 3 (3s, 60 pts)
     const adv2 = RoomStateStore.advancePlayerSliceStep(ROOM_CODE, PLAYER_1);
     expect(adv2).toEqual({
       success: true,
       step: 3,
-      durationSec: 1.0,
+      durationSec: 3,
       points: 60,
     });
 
-    // 3rd advance -> step 4 (2.0s, 40 pts)
+    // 3rd advance -> step 4 (4s, 40 pts)
     const adv3 = RoomStateStore.advancePlayerSliceStep(ROOM_CODE, PLAYER_1);
     expect(adv3).toEqual({
       success: true,
       step: 4,
-      durationSec: 2.0,
+      durationSec: 4,
       points: 40,
     });
 
-    // 4th advance -> step 5 (4.0s, 20 pts)
+    // 4th advance -> step 5 (5s, 20 pts)
     const adv4 = RoomStateStore.advancePlayerSliceStep(ROOM_CODE, PLAYER_1);
     expect(adv4).toEqual({
       success: true,
       step: 5,
-      durationSec: 4.0,
+      durationSec: 5,
       points: 20,
     });
 
@@ -242,7 +242,7 @@ describe("Progressive Audio Slice - RoomStateStore Integration", () => {
     expect(adv5).toEqual({
       success: false,
       step: 5,
-      durationSec: 4.0,
+      durationSec: 5,
       points: 20,
     });
   });
@@ -252,7 +252,7 @@ describe("Progressive Audio Slice - RoomStateStore Integration", () => {
     expect(res).toEqual({
       success: false,
       step: 1,
-      durationSec: 0.1,
+      durationSec: 1,
       points: 100,
     });
   });
@@ -286,7 +286,7 @@ describe("Progressive Audio Slice - RoomStateStore Integration", () => {
       answerResolutionMode: "race",
     };
 
-    // Scenario A: Player answers at step 1 (0.1s) -> 100 points
+    // Scenario A: Player answers at step 1 (1s) -> 100 points
     RoomStateStore.initRound(ROOM_CODE, 1, MOCK_SONG, settings);
     const subStep1 = RoomStateStore.submitAnswer(
       ROOM_CODE,
@@ -299,7 +299,7 @@ describe("Progressive Audio Slice - RoomStateStore Integration", () => {
     expect(subStep1.scoreDelta).toBe(100);
     expect(subStep1.newScore).toBe(100);
 
-    // Scenario B: Player advances to step 2 (0.5s) -> 80 points
+    // Scenario B: Player advances to step 2 (2s) -> 80 points
     RoomStateStore.initRound(ROOM_CODE, 2, MOCK_SONG, settings);
     RoomStateStore.advancePlayerSliceStep(ROOM_CODE, PLAYER_1); // advance to step 2
     const subStep2 = RoomStateStore.submitAnswer(
@@ -310,7 +310,7 @@ describe("Progressive Audio Slice - RoomStateStore Integration", () => {
     );
     expect(subStep2.scoreDelta).toBe(80);
 
-    // Scenario C: Player advances to step 3 (1.0s) -> 60 points
+    // Scenario C: Player advances to step 3 (3s) -> 60 points
     RoomStateStore.initRound(ROOM_CODE, 3, MOCK_SONG, settings);
     RoomStateStore.advancePlayerSliceStep(ROOM_CODE, PLAYER_1); // step 2
     RoomStateStore.advancePlayerSliceStep(ROOM_CODE, PLAYER_1); // step 3
@@ -322,7 +322,7 @@ describe("Progressive Audio Slice - RoomStateStore Integration", () => {
     );
     expect(subStep3.scoreDelta).toBe(60);
 
-    // Scenario D: Player advances to step 5 (4.0s) -> 20 points
+    // Scenario D: Player advances to step 5 (5s) -> 20 points
     RoomStateStore.initRound(ROOM_CODE, 4, MOCK_SONG, settings);
     for (let i = 0; i < 4; i++) {
       RoomStateStore.advancePlayerSliceStep(ROOM_CODE, PLAYER_1);

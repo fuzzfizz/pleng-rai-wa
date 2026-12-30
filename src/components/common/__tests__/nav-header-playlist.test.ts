@@ -9,7 +9,7 @@ import {
   shouldShowPlaylistAuthGate,
   handlePlaylistCreateNavigation,
   FREEMIUM_GATE_TEXTS,
-} from "@/app/playlists/page";
+} from "@/app/playlists/playlists-screen";
 import { ListMusic, Disc3, Sparkles, LogIn, Calendar } from "lucide-react";
 import { soundEffects } from "@/lib/sound-effects";
 

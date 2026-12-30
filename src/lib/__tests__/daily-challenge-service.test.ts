@@ -195,10 +195,15 @@ describe("DailyChallengeService", () => {
       expect(start1).toBeLessThanOrEqual(song.hookEndSec || 100);
     });
 
-    it("gracefully falls back to DEMO_SONGS if DB returns empty", async () => {
+    it("leaves the daily challenge unavailable when no reviewed songs are ready", async () => {
       resetDailySongPoolOverride();
+      const filters: string[] = [];
       const chain: any = {
         select: () => chain,
+        eq: (field: string, value: string) => {
+          filters.push(`${field}=${value}`);
+          return chain;
+        },
         order: () => chain,
         limit: () => chain,
         then: (resolve: any) => resolve({ data: [], error: null }),
@@ -208,12 +213,45 @@ describe("DailyChallengeService", () => {
       });
 
       const dailySong = await getDailySongForDate("2026-11-13");
-      expect(dailySong).not.toBeNull();
-      expect(dailySong?.title).toBeDefined();
+      expect(filters).toContain("metadata->>playReady=true");
+      expect(dailySong).toBeNull();
     });
   });
 
   describe("User Daily Attempt & Streak Storage", () => {
+    it("restores saved points from the database after clearing the server cache", async () => {
+      let row: Record<string, unknown> | undefined;
+      const query = {
+        upsert: async (value: Record<string, unknown>, options: { ignoreDuplicates?: boolean }) => {
+          if (row && options.ignoreDuplicates) return { error: null };
+          row = value;
+          return { error: null };
+        },
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => ({ data: row, error: null }),
+      };
+      setDbClient({ from: (table: string) => {
+        expect(table).toBe("user_daily_attempts");
+        return query;
+      } });
+      const attempt = {
+        userId: "user-reload",
+        date: "2026-11-13",
+        isCorrect: true,
+        step: 3,
+        score: 60,
+        guesses: [],
+        completedAt: "2026-11-13T10:00:00Z",
+      };
+      await saveUserDailyAttempt(attempt.userId, attempt);
+      const duplicate = await saveUserDailyAttempt(attempt.userId, { ...attempt, score: 100, step: 1 });
+      expect(duplicate.score).toBe(60);
+      expect(row?.score).toBe(60);
+      clearInMemoryDailyStore();
+      expect(await getUserDailyAttempt(attempt.userId, attempt.date)).toEqual(attempt);
+    });
+
     it("saves and retrieves user daily attempt correctly", async () => {
       const attempt: DailyAttempt = {
         userId: "user-1",

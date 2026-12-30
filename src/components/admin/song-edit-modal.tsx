@@ -1,12 +1,23 @@
 "use client";
 
+import { useSearchPopup } from "./use-search-popup";
+import styles from "./song-edit-tabs.module.css";
+
+const tabs = [
+  { id: "info", label: "ข้อมูลเพลง" },
+  { id: "aliases", label: "ชื่ออื่น" },
+  { id: "audio", label: "เสียงและฮุก" },
+  { id: "lyrics", label: "เนื้อเพลง" },
+] as const;
+type EditTab = typeof tabs[number]["id"];
+import HookTimeInput, { formatHookTime } from "@/components/admin/hook-time-input";
+
 // ==========================================
 // เพลงไรวะ (Pleng-Rai-Wa) - Song Edit Modal
 // Modal for editing song metadata with AI Re-enrichment
 // ==========================================
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { createPortal } from "react-dom";
 import {
   X,
   Sparkles,
@@ -45,10 +56,11 @@ export function SongEditModal({
   onSaved,
   apiKey,
 }: SongEditModalProps) {
-  const [isMounted, setIsMounted] = useState(false);
 
   // Form State
   const [title, setTitle] = useState(song?.title || "");
+  const [activeTab, setActiveTab] = useState<EditTab>("info");
+  const content = useRef<HTMLDivElement>(null);
   const [artist, setArtist] = useState(song?.artist || "");
   const [releaseYear, setReleaseYear] = useState<number | undefined>(song?.releaseYear);
   const [era, setEra] = useState<string | undefined>(song?.era);
@@ -73,11 +85,24 @@ export function SongEditModal({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   // Lyrics Splitter & Helper State
-  const [isSplitterOpen, setIsSplitterOpen] = useState(false);
+  const lyricsDialog = useRef<HTMLDialogElement>(null);
+  const [editingPart, setEditingPart] = useState(0);
+  const parts = [
+    { label: "ท่อนเปิด", value: lyricsIntro, update: setLyricsIntro, field: "lyricsIntro" },
+    { label: "ท่อนฮุก", value: lyricsChorus, update: setLyricsChorus, field: "lyricsChorus" },
+    { label: "เนื้อเพลงเต็ม", value: lyricsFull, update: setLyricsFull, field: "lyricsFull" },
+  ];
+  const part = parts[editingPart];
+
+  function editLyrics(index: number) {
+    setEditingPart(index);
+    lyricsDialog.current?.showModal();
+  }
   const [fullLyricsInput, setFullLyricsInput] = useState("");
   const [lyricsNotice, setLyricsNotice] = useState<string | null>(null);
 
   // Audio Preview State
+  const openLyrics = useSearchPopup();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlayingFull, setIsPlayingFull] = useState(false);
   const [isPlayingHook, setIsPlayingHook] = useState(false);
@@ -91,11 +116,6 @@ export function SongEditModal({
     hookEndSecRef.current = hookEndSec;
   }, [hookEndSec]);
 
-  // Mount check for client portal
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
-
   // Stop audio helper
   const stopAudio = useCallback(() => {
     if (audioRef.current) {
@@ -106,9 +126,18 @@ export function SongEditModal({
     setIsPlayingHook(false);
   }, []);
 
-  // Reset/sync form state when song or isOpen changes
+  // A hook-only save from the player must preserve other unsaved fields.
+  const initializedSong = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (song && isOpen) {
+    if (!song || !isOpen) {
+      initializedSong.current = undefined;
+      return;
+    }
+    setHookStartSec(song.hookStartSec ?? undefined);
+    setHookEndSec(song.hookEndSec ?? undefined);
+    if (initializedSong.current !== song.id) {
+      initializedSong.current = song.id;
+      setActiveTab("info");
       setTitle(song.title || "");
       setArtist(song.artist || "");
       setReleaseYear(song.releaseYear ?? undefined);
@@ -116,8 +145,6 @@ export function SongEditModal({
       setGenreId(song.genreId ?? undefined);
       setAliases(song.aliases ? [...song.aliases] : []);
       setAliasInput("");
-      setHookStartSec(song.hookStartSec ?? undefined);
-      setHookEndSec(song.hookEndSec ?? undefined);
       setLyricsIntro(song.lyricsIntro ?? "");
       setLyricsChorus(song.lyricsChorus ?? "");
       setLyricsFull(song.lyricsFull ?? "");
@@ -127,7 +154,7 @@ export function SongEditModal({
       setAiSuccess(false);
       setSaveError(null);
       setLyricsNotice(null);
-      setIsSplitterOpen(false);
+      lyricsDialog.current?.close();
       setFullLyricsInput("");
     }
   }, [song, isOpen]);
@@ -158,7 +185,7 @@ export function SongEditModal({
   // Handle Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen && !isSaving && !isAiLoading) {
+      if (e.key === "Escape" && !lyricsDialog.current?.open && isOpen && !isSaving && !isAiLoading) {
         onClose();
       }
     };
@@ -434,20 +461,32 @@ export function SongEditModal({
     }
     setLyricsChorus(chorusLines.join("\n"));
     setLyricsFull(text);
-    setIsSplitterOpen(false);
+    lyricsDialog.current?.close();
     setFullLyricsInput("");
   };
+
+  useEffect(() => {
+    content.current?.scrollTo(0, 0);
+    if (activeTab !== "audio") stopAudio();
+  }, [activeTab, stopAudio]);
 
   // Save handler
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
     if (!title.trim()) {
+      setActiveTab("info");
       setSaveError("กรุณาระบุชื่อเพลงทางการ");
       return;
     }
     if (!artist.trim()) {
+      setActiveTab("info");
       setSaveError("กรุณาระบุชื่อศิลปิน");
+      return;
+    }
+    if (Number.isNaN(hookStartSec) || Number.isNaN(hookEndSec)) {
+      setActiveTab("audio");
+      setSaveError("กรุณาตรวจรูปแบบเวลาท่อนฮุก");
       return;
     }
     if (
@@ -457,6 +496,7 @@ export function SongEditModal({
       hookEndSec !== null &&
       hookEndSec < hookStartSec
     ) {
+      setActiveTab("audio");
       setSaveError("เวลาสิ้นสุดท่อนฮุกต้องมากกว่าหรือเท่ากับเวลาเริ่มต้น");
       return;
     }
@@ -465,11 +505,6 @@ export function SongEditModal({
     setSaveError(null);
 
     try {
-      const calcDuration =
-        hookStartSec !== undefined && hookEndSec !== undefined && hookEndSec >= hookStartSec
-          ? hookEndSec - hookStartSec
-          : undefined;
-
       const res = await fetch("/api/admin/songs", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -492,7 +527,6 @@ export function SongEditModal({
             hookEndSec !== undefined && hookEndSec !== null && !isNaN(hookEndSec)
               ? Number(hookEndSec)
               : null,
-          durationSec: calcDuration,
           lyricsIntro: lyricsIntro ? lyricsIntro.trim() : "",
           lyricsChorus: lyricsChorus ? lyricsChorus.trim() : "",
           lyricsFull: lyricsFull ? lyricsFull.trim() : "",
@@ -527,21 +561,15 @@ export function SongEditModal({
     );
   };
 
-  if (!isMounted || !isOpen) return null;
+  if (!isOpen) return null;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-md animate-in fade-in duration-200"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
+  return (
+    <aside
+      aria-label="แก้ไขข้อมูลเพลง"
+      className="flex min-w-0 flex-col rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900"
     >
-      <div
-        className="max-w-2xl w-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-3xl p-6 sm:p-7 shadow-2xl relative max-h-[90vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 pb-4 border-b border-stone-200 dark:border-stone-800 shrink-0">
+        <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-stone-200 dark:border-stone-800 shrink-0">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 shadow-sm">
@@ -591,8 +619,36 @@ export function SongEditModal({
           </div>
         </div>
 
-        {/* Scrollable Form Content */}
-        <div className="flex-1 overflow-y-auto min-h-0 py-4 pr-1 space-y-5">
+        <div role="tablist" aria-label="หัวข้อแก้ไขเพลง" className={styles.tabs}>
+          {tabs.map(({ id, label }, index) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`edit-tab-${id}`}
+              aria-controls={`edit-panel-${id}`}
+              aria-selected={activeTab === id}
+              tabIndex={activeTab === id ? 0 : -1}
+              onClick={() => setActiveTab(id)}
+              onKeyDown={(event) => {
+                const target = {
+                  ArrowRight: (index + 1) % tabs.length,
+                  ArrowLeft: (index + tabs.length - 1) % tabs.length,
+                  Home: 0,
+                  End: tabs.length - 1,
+                }[event.key];
+                if (target === undefined) return;
+                event.preventDefault();
+                const button = event.currentTarget.parentElement?.querySelectorAll("button")[target];
+                button?.focus();
+                button?.click();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div ref={content} className="flex-1 overflow-y-auto min-h-0 py-4 pr-1 space-y-5">
           {/* AI Banner Messages */}
           {aiError && (
             <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-300 text-xs flex items-center justify-between gap-2">
@@ -626,13 +682,12 @@ export function SongEditModal({
             </div>
           )}
 
-          {/* Section 1: Basic Information */}
-          <div className="space-y-3">
+          <div role="tabpanel" id="edit-panel-info" aria-labelledby="edit-tab-info" hidden={activeTab !== "info"} className={`${styles.panel} space-y-3`}>
             <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400 flex items-center gap-1.5">
               <span>ข้อมูลพื้นฐาน</span>
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3.5">
               {/* Title */}
               <div>
                 <label className="text-xs font-semibold text-stone-700 dark:text-stone-300 flex items-center gap-1.5 mb-1.5">
@@ -701,7 +756,7 @@ export function SongEditModal({
               </div>
 
               {/* Genre */}
-              <div className="sm:col-span-2">
+              <div className="2xl:col-span-2">
                 <label className="text-xs font-semibold text-stone-700 dark:text-stone-300 flex items-center gap-1.5 mb-1.5">
                   <span>หมวดหมู่ / แนวเพลง (Genre)</span>
                   {renderAiBadge("genreId")}
@@ -722,8 +777,7 @@ export function SongEditModal({
             </div>
           </div>
 
-          {/* Section 2: Aliases Tag Manager */}
-          <div className="space-y-2">
+          <div role="tabpanel" id="edit-panel-aliases" aria-labelledby="edit-tab-aliases" hidden={activeTab !== "aliases"} className={`${styles.panel} space-y-2`}>
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-stone-700 dark:text-stone-300 flex items-center gap-1.5">
                 <Tag className="w-3.5 h-3.5 text-amber-500" />
@@ -785,8 +839,7 @@ export function SongEditModal({
             </div>
           </div>
 
-          {/* Section 3: Hook Timestamps & Audio Preview */}
-          <div className="space-y-3 p-4 rounded-2xl bg-stone-50/70 dark:bg-stone-950/50 border border-stone-200/80 dark:border-stone-800/80">
+          <div role="tabpanel" id="edit-panel-audio" aria-labelledby="edit-tab-audio" hidden={activeTab !== "audio"} className={`${styles.panel} space-y-3 p-4 rounded-2xl bg-stone-50/70 dark:bg-stone-950/50 border border-stone-200/80 dark:border-stone-800/80`}>
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-stone-300 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-amber-500" />
@@ -801,22 +854,18 @@ export function SongEditModal({
                 )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3">
               {/* Hook Start */}
               <div>
                 <label className="text-xs font-semibold text-stone-700 dark:text-stone-300 flex items-center gap-1.5 mb-1.5">
-                  <span>เริ่มท่อนฮุก (วินาที)</span>
+                  <span>เริ่มท่อนฮุก (นาที:วินาที)</span>
                   {renderAiBadge("hookStartSec")}
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  placeholder="เช่น 68"
-                  value={hookStartSec ?? ""}
-                  onChange={(e) =>
-                    setHookStartSec(e.target.value ? parseInt(e.target.value, 10) : undefined)
-                  }
+                <HookTimeInput
+                  label="เริ่มท่อนฮุก (นาที:วินาที)"
+                  placeholder="1:25"
+                  value={hookStartSec}
+                  onChange={setHookStartSec}
                   className="w-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 focus:border-amber-500 rounded-2xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none transition-colors"
                 />
               </div>
@@ -824,24 +873,20 @@ export function SongEditModal({
               {/* Hook End */}
               <div>
                 <label className="text-xs font-semibold text-stone-700 dark:text-stone-300 flex items-center gap-1.5 mb-1.5">
-                  <span>จบขอบเขตท่อนฮุก (วินาที)</span>
+                  <span>จบท่อนฮุก (นาที:วินาที)</span>
                   {renderAiBadge("hookEndSec")}
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  placeholder="เช่น 94"
-                  value={hookEndSec ?? ""}
-                  onChange={(e) =>
-                    setHookEndSec(e.target.value ? parseInt(e.target.value, 10) : undefined)
-                  }
+                <HookTimeInput
+                  label="จบท่อนฮุก (นาที:วินาที)"
+                  placeholder="1:55"
+                  value={hookEndSec}
+                  onChange={setHookEndSec}
                   className="w-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 focus:border-amber-500 rounded-2xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none transition-colors"
                 />
               </div>
 
               {/* Audio URL */}
-              <div className="sm:col-span-2">
+              <div className="2xl:col-span-2">
                 <label className="text-xs font-semibold text-stone-700 dark:text-stone-300 flex items-center gap-1.5 mb-1.5">
                   <Volume2 className="w-3.5 h-3.5 text-amber-500" />
                   <span>URL ไฟล์เสียง (Audio URL)</span>
@@ -905,17 +950,16 @@ export function SongEditModal({
             )}
           </div>
 
-          {/* Section 4: Lyrics */}
-          <div className="space-y-3">
+          <div role="tabpanel" id="edit-panel-lyrics" aria-labelledby="edit-tab-lyrics" hidden={activeTab !== "lyrics"} className={`${styles.panel} space-y-3`}>
             <div className="flex items-center justify-between flex-wrap gap-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400 flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5 text-amber-500" />
                 <span>เนื้อเพลง</span>
               </h3>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsSplitterOpen(!isSplitterOpen)}
+                  onClick={() => editLyrics(parts.length)}
                   className="text-[11px] bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-600 dark:text-stone-300 px-2 py-1 rounded-lg border border-stone-200 dark:border-stone-700 transition-colors flex items-center gap-1 cursor-pointer font-medium"
                 >
                   <Scissors className="w-3 h-3" />
@@ -925,6 +969,10 @@ export function SongEditModal({
                   href={`https://www.google.com/search?q=${encodeURIComponent("เนื้อเพลง " + (title || song.title) + " " + (artist || song.artist))}`}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    openLyrics(event.currentTarget.href);
+                  }}
                   className="text-[11px] text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 font-semibold"
                 >
                   <Search className="w-3 h-3" />
@@ -945,23 +993,62 @@ export function SongEditModal({
               </div>
             )}
 
-            {/* Inline Lyrics Splitter */}
-            {isSplitterOpen && (
-              <div className="p-3 bg-stone-50 dark:bg-stone-950/70 border border-stone-200 dark:border-stone-800 rounded-2xl space-y-2">
-                <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-400">
-                  📋 วางเนื้อเพลงทั้งหมดที่นี่ แล้วระบบจะตัดแบ่ง Intro / Chorus ให้อัตโนมัติ
-                </label>
-                <textarea
-                  rows={6}
-                  placeholder="วางเนื้อเพลงเต็มจาก Google / Siamzone / Sanook ที่นี่..."
-                  value={fullLyricsInput}
-                  onChange={(e) => setFullLyricsInput(e.target.value)}
-                  className="w-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 focus:border-amber-500 rounded-xl p-2.5 text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none transition-colors resize-y leading-relaxed"
-                />
+            {parts.map(({ label, value, field }, index) => (
+              <button
+                key={field}
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => editLyrics(index)}
+                className="block w-full min-w-0 rounded-xl border border-stone-200 p-3 text-left hover:border-amber-500 dark:border-stone-700"
+              >
+                <span className="flex items-center gap-2 text-sm font-semibold">
+                  {label}
+                  {renderAiBadge(field)}
+                  <span className="ml-auto text-xs text-amber-700 dark:text-amber-400">แก้ไข</span>
+                </span>
+                <span className="mt-1 block truncate text-xs text-stone-500 dark:text-stone-400">
+                  {value?.trim() || "ยังไม่ได้กรอก"}
+                </span>
+              </button>
+            ))}
+
+            <dialog
+              ref={lyricsDialog}
+              aria-labelledby="lyrics-heading"
+              style={{ position: "fixed", inset: "50% auto auto 50%", transform: "translate(-50%, -50%)", margin: 0, width: "min(42rem, 92vw)", height: "min(42rem, 88dvh)" }}
+              className="open:flex flex-col rounded-2xl bg-white p-5 text-stone-900 shadow-xl backdrop:bg-black/60 dark:bg-stone-900 dark:text-white"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h3 id="lyrics-heading" className="min-w-0 truncate font-bold">
+                  {part?.label ?? "ตัดแบ่งท่อนเปิดและท่อนฮุก"} · {title || song.title}
+                </h3>
+                <button type="button" aria-label="ปิดหน้าต่างเนื้อเพลง" onClick={() => lyricsDialog.current?.close()} className="p-2">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <textarea
+                key={editingPart}
+                aria-label={part?.label ?? "วางเนื้อเพลงเต็มเพื่อตัดแบ่ง"}
+                placeholder={part ? "กรอก" + part.label : "วางเนื้อเพลงเต็มเพื่อตัดแบ่งอัตโนมัติ"}
+                value={part ? part.value ?? "" : fullLyricsInput}
+                onChange={(event) => {
+                  if (part) part.update(event.target.value);
+                  else setFullLyricsInput(event.target.value);
+                }}
+                className="my-3 block min-h-0 w-full flex-1 resize-none overflow-auto overscroll-contain rounded-xl border border-stone-300 bg-stone-50 p-4 leading-relaxed focus:outline-amber-500 dark:border-stone-700 dark:bg-stone-950"
+              />
+              {part ? (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs text-stone-500 dark:text-stone-400">กดบันทึกการเปลี่ยนแปลงในแผงเพลงเพื่อบันทึกจริง</span>
+                  <button type="button" onClick={() => lyricsDialog.current?.close()} className="shrink-0 rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-stone-950">
+                    เสร็จแล้ว
+                  </button>
+                </div>
+              ) : (
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => { setIsSplitterOpen(false); setFullLyricsInput(""); }}
+                    onClick={() => { lyricsDialog.current?.close(); setFullLyricsInput(""); }}
                     className="text-[11px] px-3 py-1.5 rounded-lg text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 cursor-pointer"
                   >
                     ยกเลิก
@@ -975,53 +1062,8 @@ export function SongEditModal({
                     <span>✂️ ตัดแบ่ง Intro + Chorus</span>
                   </button>
                 </div>
-              </div>
-            )}
-
-            {/* Intro Lyrics */}
-            <div>
-              <label className="text-xs font-semibold text-stone-700 dark:text-stone-300 flex items-center gap-1.5 mb-1.5">
-                <span>เนื้อเพลงท่อนเปิด (Intro Lyrics)</span>
-                {renderAiBadge("lyricsIntro")}
-              </label>
-              <textarea
-                rows={3}
-                placeholder="เช่น วันนี้ไม่มีเธออยู่ตรงนี้..."
-                value={lyricsIntro || ""}
-                onChange={(e) => setLyricsIntro(e.target.value)}
-                className="w-full bg-stone-50 dark:bg-stone-950/70 border border-stone-200 dark:border-stone-800 focus:border-amber-500 rounded-2xl p-3 text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none transition-colors resize-y leading-relaxed"
-              />
-            </div>
-
-            {/* Chorus Lyrics */}
-            <div>
-              <label className="text-xs font-semibold text-stone-700 dark:text-stone-300 flex items-center gap-1.5 mb-1.5">
-                <span>เนื้อเพลงท่อนฮุก (Chorus Lyrics)</span>
-                {renderAiBadge("lyricsChorus")}
-              </label>
-              <textarea
-                rows={4}
-                placeholder="เช่น จะยอมให้เธอหลอกกันต่อไป แม้รู้ว่าใจเธอไม่มีฉัน..."
-                value={lyricsChorus || ""}
-                onChange={(e) => setLyricsChorus(e.target.value)}
-                className="w-full bg-stone-50 dark:bg-stone-950/70 border border-stone-200 dark:border-stone-800 focus:border-amber-500 rounded-2xl p-3 text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none transition-colors resize-y leading-relaxed"
-              />
-            </div>
-
-            {/* Full Lyrics */}
-            <div>
-              <label className="text-xs font-semibold text-stone-700 dark:text-stone-300 flex items-center gap-1.5 mb-1.5">
-                <span>เนื้อเพลงเต็มทั้งเพลง (Full Song Lyrics)</span>
-                {renderAiBadge("lyricsFull")}
-              </label>
-              <textarea
-                rows={5}
-                placeholder="กรอกเนื้อเพลงเต็มทั้งเพลง สำหรับโหมดทายเนื้อเพลงเต็ม..."
-                value={lyricsFull || ""}
-                onChange={(e) => setLyricsFull(e.target.value)}
-                className="w-full bg-stone-50 dark:bg-stone-950/70 border border-stone-200 dark:border-stone-800 focus:border-amber-500 rounded-2xl p-3 text-xs text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none transition-colors resize-y leading-relaxed"
-              />
-            </div>
+              )}
+            </dialog>
           </div>
         </div>
 
@@ -1048,7 +1090,7 @@ export function SongEditModal({
             <button
               type="button"
               onClick={handleSave}
-              disabled={isSaving || isAiLoading || !title.trim() || !artist.trim()}
+              disabled={isSaving || isAiLoading}
               className="px-5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs shadow-md shadow-amber-500/20 transition flex items-center gap-2 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer min-h-[40px]"
             >
               {isSaving ? (
@@ -1065,9 +1107,7 @@ export function SongEditModal({
             </button>
           </div>
         </div>
-      </div>
-    </div>,
-    document.body
+    </aside>
   );
 }
 

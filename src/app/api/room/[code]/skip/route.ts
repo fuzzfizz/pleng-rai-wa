@@ -1,3 +1,4 @@
+import { pausedResponse } from "@/lib/room-pause";
 // ==========================================
 // เพลงไรวะ (Pleng-Rai-Wa) - Skip Round API Route
 // Host-only round skip handler, transitions to revealing
@@ -25,6 +26,7 @@ export async function POST(
 
     const cleanCode = code.trim().toUpperCase();
     const room = await RoomService.getRoomByCode(cleanCode);
+    if (room?.settings?.round_state?.pausedAt) return pausedResponse();
 
     if (!room) {
       return NextResponse.json(

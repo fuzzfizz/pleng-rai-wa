@@ -1,11 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   cleanSongTitle,
   parseYouTubeVideoId,
   getEraFromYear,
   cleanJsonResponse,
   heuristicExtractSongMetadata,
+  heuristicBatchExtractSongMetadata,
   extractSongMetadata,
+  extractBatchDiscography,
   KNOWN_THAI_SONGS,
 } from "@/lib/ai-extractor";
 
@@ -35,6 +37,16 @@ describe("ai-extractor", () => {
   });
 
   describe("utility functions", () => {
+    it("leaves hook timing unset for manual review in single and batch imports", async () => {
+      const query = KNOWN_THAI_SONGS[0].title;
+      const single = await heuristicExtractSongMetadata(query);
+      const batch = heuristicBatchExtractSongMetadata(query);
+      expect(batch.songs.length).toBeGreaterThan(0);
+      for (const track of [single, ...batch.songs]) {
+        expect(track).toMatchObject({ hookStartSec: 0, hookEndSec: 0 });
+      }
+    });
+
     it("cleanSongTitle strips noise and special characters", () => {
       expect(cleanSongTitle("เคลิ้ม - Slot Machine [Official MV] 4K")).toBe("เคลิ้ม - Slot Machine");
       expect(cleanSongTitle("ซ่อนกลิ่น - Palmy (Official Audio) [Full Song]")).toBe("ซ่อนกลิ่น - Palmy");
@@ -89,43 +101,105 @@ describe("ai-extractor", () => {
     });
   });
 
-  describe("Gemini Google Search Grounding extraction", () => {
-    it("passes tools: [{ googleSearch: {} }] to ai.models.generateContent", async () => {
+  describe("lyrics acquisition", () => {
+    const title = "เพลงทดสอบ";
+    const artist = "Fixture Artist";
+    const chorus = "ท่อนฮุก fixture";
+    const plainLyrics = `บรรทัดทดสอบ 01\nบรรทัดทดสอบ 02\n${chorus}`;
+    const candidate = { trackName: title, artistName: artist, plainLyrics };
+    const apiKey = "valid-gemini-api-key-test-12345";
+
+    function mockAcquisition(items: unknown[], overrides: Record<string, unknown> = {}) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => items }));
       mockGenerateContent.mockResolvedValueOnce({
         text: JSON.stringify({
           songFound: true,
+          title,
+          artist,
           lyricsConfidence: "verified",
-          title: "เคลิ้ม",
-          artist: "Slot Machine",
-          aliases: ["kloem", "เคลิ้ม"],
-          releaseYear: 2013,
-          genreSlug: "rock",
-          era: "2010s",
-          hookStartSec: 54,
-          hookEndSec: 80,
-          lyricsIntro: "รู้ดีเธอน่ะใจร้าย แต่ก็ไม่วายจะยอมรับ",
-          lyricsChorus: "หัวใจดวงนี้ไม่หลาบจำ\nเหมือนโดนซ้ำซ้ำแล้วสะใจ\nหัวใจนี่มันงมงาย\nตักเตือนไม่ยอมฟังกัน",
-          lyricsFull: "หัวใจดวงนี้ไม่หลาบจำ\nเหมือนโดนซ้ำซ้ำแล้วสะใจ",
-          youtubeSearchQuery: "เคลิ้ม Slot Machine",
+          lyricsIntro: "Uncorroborated intro fixture",
+          lyricsChorus: chorus,
+          lyricsFull: "Uncorroborated full text fixture",
+          ...overrides,
+        }),
+      });
+    }
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("drops Japanese-only batch lyrics and retains mixed-language lyrics", async () => {
+      const mixedLyrics = "ตัวอย่างข้อความ\nテスト";
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          artist,
+          songs: [
+            { title, lyricsIntro: "テスト", lyricsChorus: "テスト", lyricsFull: "テスト" },
+            { title: "อีกเพลงทดสอบ", lyricsFull: mixedLyrics },
+          ],
         }),
       });
 
-      // Use a custom query not in KNOWN_THAI_SONGS to trigger Gemini SDK call
-      const res = await extractSongMetadata("เคลิ้ม เพลงสด Slot Machine 2013 Live", "valid-gemini-api-key-test-12345");
+      const result = await extractBatchDiscography(artist, apiKey);
 
-      expect(mockGenerateContent).toHaveBeenCalled();
-      const callArgs = mockGenerateContent.mock.calls[0][0];
-      expect(callArgs.config).toHaveProperty("tools");
-      expect(callArgs.config.tools).toEqual([{ googleSearch: {} }]);
-      expect(callArgs.contents).toContain("Siamzone");
-      expect(callArgs.contents).toContain("Genius");
-      expect(callArgs.contents).toContain("Phonetic hallucinations");
+      expect(result.songs[0]).toMatchObject({
+        lyricsConfidence: "not_found",
+        lyricsIntro: "",
+        lyricsChorus: "",
+      });
+      expect(result.songs[0].lyricsFull).toBeUndefined();
+      expect(result.songs[1].lyricsFull).toBe(mixedLyrics);
+    });
 
-      expect(res.songFound).toBe(true);
-      expect(res.title).toBe("เคลิ้ม");
-      expect(res.artist).toBe("Slot Machine");
-      expect(res.lyricsConfidence).toBe("verified");
-      expect(res.lyricsChorus).toContain("เหมือนโดนซ้ำซ้ำแล้วสะใจ");
+    it("skips wrong-title, wrong-artist and Japanese-only candidates", async () => {
+      mockAcquisition([
+        { ...candidate, trackName: "Other fixture track" },
+        { ...candidate, artistName: "Other fixture artist" },
+        { ...candidate, plainLyrics: "テスト".repeat(12) },
+        candidate,
+      ]);
+
+      const result = await extractSongMetadata(`${artist} - ${title}`, apiKey);
+
+      expect(mockGenerateContent.mock.calls[0][0].config.tools).toEqual([{ googleSearch: {} }]);
+      expect(result).toMatchObject({ lyricsFull: plainLyrics, lyricsChorus: chorus, lyricsConfidence: "verified" });
+      expect(result.lyricsIntro).toContain("01");
+      expect(result.lyricsIntro).not.toContain("Uncorroborated");
+    });
+
+    it.each([
+      { items: [candidate], overrides: { artist: "Other fixture artist" }, query: `${title} ${artist}` },
+      { items: [], overrides: {}, query: `${title} ${artist}` },
+      {
+        items: [candidate, { ...candidate, artistName: "Other fixture artist" }],
+        overrides: {},
+        query: title,
+      },
+      {
+        items: [{ ...candidate, plainLyrics: "テスト".repeat(12) }],
+        overrides: {},
+        query: `${title} ${artist}`,
+      },
+    ])("keeps lyrics empty without a matching candidate (%#)", async ({ items, overrides, query }) => {
+      mockAcquisition(items, overrides);
+
+      const result = await extractSongMetadata(query, apiKey);
+
+      expect(result).toMatchObject({ songFound: true, lyricsIntro: "", lyricsChorus: "", lyricsConfidence: "not_found" });
+      expect(result.lyricsFull).toBeUndefined();
+    });
+
+    it.each([
+      { lyricsChorus: "Uncorroborated chorus fixture" },
+      { lyricsConfidence: "not_found" },
+    ])("drops an unverified chorus while keeping matching source lyrics (%#)", async (overrides) => {
+      mockAcquisition([candidate], overrides);
+
+      const result = await extractSongMetadata(`${title} ${artist}`, apiKey);
+
+      expect(result.lyricsFull).toBe(plainLyrics);
+      expect(result.lyricsChorus).toBe("");
     });
   });
 });

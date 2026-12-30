@@ -48,9 +48,8 @@ describe("Mode-Aware Song Eligibility Integration", () => {
       const mockClient = {
         from: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: mockPlaylistRows, error: null }),
-            }),
+            eq: vi.fn().mockReturnThis(),
+            order: vi.fn().mockResolvedValue({ data: mockPlaylistRows, error: null }),
           }),
         }),
       };
@@ -90,7 +89,7 @@ describe("Mode-Aware Song Eligibility Integration", () => {
       const mockClient = {
         from: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue(eqChain),
+            eq: vi.fn().mockReturnValue({ eq: () => eqChain }),
           }),
         }),
       };
@@ -138,7 +137,7 @@ describe("Mode-Aware Song Eligibility Integration", () => {
           hook_start_sec: 30,
           lyrics_intro: "intro",
           lyrics_chorus: "chorus",
-          lyrics_full: "full lyrics",
+          lyrics_full: "เพลงภาษาไทย",
         },
       ];
 
@@ -155,9 +154,10 @@ describe("Mode-Aware Song Eligibility Integration", () => {
             return {
               select: (_cols: string, opts?: any) => {
                 if (opts?.head) {
-                  return Promise.resolve({ count: mockSongs.length, data: null, error: null });
+                  return { eq: () => Promise.resolve({ count: mockSongs.length, data: null, error: null }) };
                 }
                 return {
+                  eq: vi.fn().mockReturnThis(),
                   order: () => Promise.resolve({ data: mockSongs, error: null }),
                 };
               },
@@ -180,6 +180,25 @@ describe("Mode-Aware Song Eligibility Integration", () => {
   });
 
   describe("Public API routes", () => {
+    it("serves only a ready solo round without internal metadata", async () => {
+      const { GET } = await import("@/app/api/songs/solo/route");
+      const row = { id: "s1", title: "title", artist: "artist", metadata: { playReady: false, internal: true } };
+      const query = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => ({ data: row, error: null }),
+      };
+      setDbClient({ from: () => query });
+      const req = new NextRequest("http://localhost/api/songs/solo?id=s1");
+      expect((await GET(req)).status).toBe(404);
+      row.metadata.playReady = true;
+      const result = await GET(req);
+      expect(result.status).toBe(200);
+      const body = await result.json();
+      expect(body.song.title).toBe("title");
+      expect(body.song.metadata).toBeUndefined();
+    });
+
     it("GET /api/songs includes capabilities without leaking lyrics or hookStartSec", async () => {
       const mockRows = [
         {
@@ -207,7 +226,9 @@ describe("Mode-Aware Song Eligibility Integration", () => {
       const mockClient = {
         from: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnThis(),
             order: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnThis(),
               limit: vi.fn().mockResolvedValue({ data: mockRows, error: null }),
             }),
           }),
@@ -226,6 +247,7 @@ describe("Mode-Aware Song Eligibility Integration", () => {
         hasLyricsIntro: true,
         hasLyricsChorus: true,
         hasLyricsFull: false,
+        hasEnglishLyrics: false,
       });
       expect(body.songs[0].lyricsIntro).toBeUndefined();
       expect(body.songs[0].lyricsChorus).toBeUndefined();

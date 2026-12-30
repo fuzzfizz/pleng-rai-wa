@@ -415,9 +415,21 @@ export class RoomService {
     return data;
   }
 
-  /**
-   * Fast update of room round state (and optionally status) in rooms.settings.round_state.
-   */
+  // Reject stale toggles if a player changed the round during this request.
+  static async savePauseClock(code: string, room: any, nextRound: Record<string, unknown>) {
+    const { data, error } = await this.getClient()
+      .from("rooms")
+      .update({ settings: { ...room.settings, round_state: nextRound } as Json, updated_at: new Date().toISOString() })
+      .eq("room_code", code)
+      .eq("status", room.status)
+      .eq("updated_at", room.updated_at)
+      .eq("settings->round_state->>startedAt", room.settings.round_state.startedAt)
+      .select("room_code")
+      .maybeSingle();
+    if (error) throw error;
+    return Boolean(data);
+  }
+
   static async updateRoomRoundState(
     code: string,
     roundState: any,
@@ -434,6 +446,10 @@ export class RoomService {
         ? current.settings
         : {};
 
+    const persisted = currentSettings.round_state;
+    if (persisted?.pausedAt || (persisted?.pauseRevision ?? 0) > (roundState?.pauseRevision ?? 0)) {
+      throw new Error("Round pause state changed");
+    }
     const updatedSettings = {
       ...currentSettings,
       round_state: roundState,
@@ -538,11 +554,13 @@ export class RoomService {
         .lt("updated_at", lobbyThreshold)
         .select("id, room_code");
 
-      // 3. Delete any stale rooms with no activity older than 30 minutes
+      // Keep explicitly paused rooms available for up to 24 hours after the last update.
+      const pausedThreshold = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data: staleRooms, error } = await client
         .from("rooms")
         .delete()
         .lt("updated_at", inactiveThreshold)
+        .or(`settings->round_state->>pausedAt.is.null,updated_at.lt.${pausedThreshold}`)
         .select("id, room_code");
 
       if (error) {
@@ -559,6 +577,7 @@ export class RoomService {
         const emptyRoomCodes: string[] = [];
         for (const room of candidateRooms) {
           const s = (room.settings as any) || {};
+          if (s.round_state?.pausedAt) continue;
           const count =
             typeof s.playerCount === "number"
               ? s.playerCount

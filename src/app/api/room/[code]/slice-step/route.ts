@@ -1,6 +1,7 @@
+import { pausedResponse } from "@/lib/room-pause";
 // ==========================================
 // เพลงไรวะ (Pleng-Rai-Wa) - Progressive Audio Slice Step API
-// Advances player's slice ladder step (0.1s -> 0.5s -> 1.0s -> 2.0s -> 4.0s)
+// Advances player's slice ladder step (1s -> 2s -> 3s -> 4s -> 5s)
 // ==========================================
 
 import { NextRequest, NextResponse } from "next/server";
@@ -48,34 +49,16 @@ export async function POST(
     }
 
     const cleanCode = code.trim().toUpperCase();
-    let state = RoomStateStore.getRoomRoundState(cleanCode);
-
-    // Fast path: if active round state is already in memory, skip redundant DB roundtrip
-    if (!state || state.roundStatus !== "question_active") {
-      const room = await RoomService.getRoomByCode(cleanCode);
-      if (!room) {
-        return NextResponse.json(
-          { success: false, error: "ไม่พบห้องนี้ในระบบ" },
-          { status: 404 }
-        );
-      }
-
-      // Ensure round state is rehydrated if running on a fresh serverless instance
-      await RoomStateStore.ensureRoundState(cleanCode, room);
-
-      state = RoomStateStore.getRoomRoundState(cleanCode);
-
-      // Validate room status is "question_active"
-      const isQuestionActive =
-        room.status === "question_active" || state?.roundStatus === "question_active";
-
-      if (!isQuestionActive) {
-        return NextResponse.json(
-          { success: false, error: "รอบปัจจุบันไม่ได้อยู่ในสถานะเล่นคำถาม" },
-          { status: 400 }
-        );
-      }
+    const room = await RoomService.getRoomByCode(cleanCode);
+    if (!room) {
+      return NextResponse.json({ success: false, error: "ไม่พบห้องนี้" }, { status: 404 });
     }
+    if (room.settings?.round_state?.pausedAt) return pausedResponse();
+    if (room.status !== "question_active") {
+      return NextResponse.json({ success: false, error: "รอบปัจจุบันไม่ได้อยู่ในสถานะเล่นคำถาม" }, { status: 400 });
+    }
+    const state = await RoomStateStore.ensureRoundState(cleanCode, room);
+    if (state?.pausedAt) return pausedResponse();
 
     if (!state) {
       return NextResponse.json(

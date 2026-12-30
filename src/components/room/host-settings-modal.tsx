@@ -261,7 +261,7 @@ export function HostSettingsModal({
       setDraft({
         ...settings,
         sliceType: settings.gameMode === "audio-slice" ? (settings.sliceType || "progressive") : settings.sliceType,
-        buzzerPlayRegion: settings.gameMode === "buzzer" ? "entire_song" : settings.buzzerPlayRegion,
+        buzzerPlayRegion: settings.buzzerPlayRegion ?? "entire_song",
         roundTimeoutSec:
           settings.answerInputMode === "multiple-choice" && (!settings.roundTimeoutSec || settings.roundTimeoutSec <= 0)
             ? 15
@@ -602,7 +602,7 @@ export function HostSettingsModal({
       const payload = prepareSettingsPayload({
         ...draft,
         sliceType: draft.gameMode === "audio-slice" ? (draft.sliceType || "progressive") : draft.sliceType,
-        buzzerPlayRegion: draft.gameMode === "buzzer" ? "entire_song" : draft.buzzerPlayRegion,
+        buzzerPlayRegion: draft.buzzerPlayRegion ?? "entire_song",
         songFilter: effectiveFilter,
         playlistId: effectivePlaylistId,
         genreId: effectiveGenreId,
@@ -704,7 +704,7 @@ export function HostSettingsModal({
                   setDraft((prev) => ({
                     ...prev,
                     gameMode: "buzzer",
-                    buzzerPlayRegion: "entire_song",
+                    buzzerPlayRegion: prev.buzzerPlayRegion ?? "entire_song",
                   }))
                 }
                 className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
@@ -772,6 +772,23 @@ export function HostSettingsModal({
             </div>
           </div>
 
+          {draft.gameMode === "buzzer" && (
+            <label className="block text-sm font-semibold">
+              เริ่มเล่นเพลงจาก
+              <select
+                className="mt-2 block w-full rounded-xl border bg-white p-3 dark:bg-stone-900"
+                value={draft.buzzerPlayRegion ?? "entire_song"}
+                onChange={event => setDraft(prev => ({
+                  ...prev,
+                  buzzerPlayRegion: event.target.value === "hook" ? "hook" : "entire_song",
+                }))}
+              >
+                <option value="entire_song">ต้นเพลง</option>
+                <option value="hook">ท่อนฮุก</option>
+              </select>
+            </label>
+          )}
+
           {/* 2. Audio Slice Settings (Shown ONLY for audio-slice) */}
           {draft.gameMode === "audio-slice" && (
             <div>
@@ -794,14 +811,14 @@ export function HostSettingsModal({
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-sm text-stone-900 dark:text-white flex items-center gap-1.5">
                         <span>⚡</span>
-                        <span>ไต่ระดับ (0.1s - 4.0s)</span>
+                        <span>ไต่ระดับ (1s - 5s)</span>
                       </span>
                       {(draft.sliceType || "progressive") === "progressive" && (
                         <Check className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                       )}
                     </div>
                     <span className="text-[11px] text-stone-500 dark:text-stone-400">
-                      สไตล์ Heardle เริ่มจาก 0.1s ขยายเวลาได้ 5 สเต็ป คะแนนลดหลั่นตามเวลา
+                      สไตล์ Heardle เริ่มจาก 1s ขยายเวลาได้ 5 สเต็ป คะแนนลดหลั่นตามเวลา
                     </span>
                   </button>
 
@@ -837,7 +854,7 @@ export function HostSettingsModal({
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                       <span>🪜</span>
-                      <span>ขั้นบันไดเวลา 5 สเต็ป (0.1s ➔ 0.5s ➔ 1.0s ➔ 2.0s ➔ 4.0s)</span>
+                      <span>ขั้นบันไดเวลา 5 สเต็ป (1s ➔ 2s ➔ 3s ➔ 4s ➔ 5s)</span>
                     </span>
                     <span className="text-[11px] font-mono text-stone-500 dark:text-stone-400">
                       100 ➔ 20 แต้ม
@@ -959,7 +976,7 @@ export function HostSettingsModal({
                       )}
                     </div>
                     <span className="text-[11px] text-stone-500 dark:text-stone-400">
-                      สุ่มจากทุกช่วงของเพลง (โหมดยาก ท้าทายเซียนเพลง มีโอกาสเจออินโทร/เวิร์ส/ฮุก)
+                      เพลงไม่เกิน 3:30 นาที เว้นต้น 5 วิและท้าย 15 วิ เพลงที่ยาวกว่านั้นเว้นต้น 15 วิและท้าย 20 วิ
                     </span>
                   </button>
                 </div>

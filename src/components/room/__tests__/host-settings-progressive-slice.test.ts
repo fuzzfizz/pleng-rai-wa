@@ -111,7 +111,7 @@ describe("Progressive Audio Slice Mode - Host Settings & Progression", () => {
   });
 
   describe("2. formatSettingsSummary (Lobby Badge Preview)", () => {
-    it("displays 'เสี้ยววินาที: ไต่ระดับ (0.1s - 4.0s)' when sliceType is progressive", () => {
+    it("displays 'เสี้ยววินาที: ไต่ระดับ (1s - 5s)' when sliceType is progressive", () => {
       const settings: RoomSettings = {
         gameMode: "audio-slice",
         sliceType: "progressive",
@@ -123,7 +123,7 @@ describe("Progressive Audio Slice Mode - Host Settings & Progression", () => {
       };
 
       const summary = formatSettingsSummary(settings);
-      expect(summary).toContain("เสี้ยววินาที: ไต่ระดับ (0.1s - 4.0s)");
+      expect(summary).toContain("เสี้ยววินาที: ไต่ระดับ (1s - 5s)");
     });
 
     it("defaults to progressive badge when sliceType is undefined for audio-slice", () => {
@@ -137,7 +137,7 @@ describe("Progressive Audio Slice Mode - Host Settings & Progression", () => {
       };
 
       const summary = formatSettingsSummary(settings);
-      expect(summary).toContain("เสี้ยววินาที: ไต่ระดับ (0.1s - 4.0s)");
+      expect(summary).toContain("เสี้ยววินาที: ไต่ระดับ (1s - 5s)");
     });
 
     it("displays fixed duration in seconds when sliceType is 'fixed'", () => {
@@ -163,33 +163,33 @@ describe("Progressive Audio Slice Mode - Host Settings & Progression", () => {
 
       expect(PROGRESSIVE_SLICE_STEPS[0]).toEqual({
         step: 1,
-        durationSec: 0.1,
+        durationSec: 1,
         points: 100,
-        label: "0.1s",
+        label: "1s",
       });
       expect(PROGRESSIVE_SLICE_STEPS[1]).toEqual({
         step: 2,
-        durationSec: 0.5,
+        durationSec: 2,
         points: 80,
-        label: "0.5s",
+        label: "2s",
       });
       expect(PROGRESSIVE_SLICE_STEPS[2]).toEqual({
         step: 3,
-        durationSec: 1.0,
+        durationSec: 3,
         points: 60,
-        label: "1.0s",
+        label: "3s",
       });
       expect(PROGRESSIVE_SLICE_STEPS[3]).toEqual({
         step: 4,
-        durationSec: 2.0,
+        durationSec: 4,
         points: 40,
-        label: "2.0s",
+        label: "4s",
       });
       expect(PROGRESSIVE_SLICE_STEPS[4]).toEqual({
         step: 5,
-        durationSec: 4.0,
+        durationSec: 5,
         points: 20,
-        label: "4.0s",
+        label: "5s",
       });
     });
 
@@ -225,8 +225,8 @@ describe("Progressive Audio Slice Mode - Host Settings & Progression", () => {
     });
   });
 
-  describe("4. Next Round Generation (0.1s Initial Duration for Progressive Mode)", () => {
-    it("sets durationSec to 0.1 for progressive audio slice mode", async () => {
+  describe("4. Next Round Generation (1s Initial Duration for Progressive Mode)", () => {
+    it("sets durationSec to 1 for progressive audio slice mode", async () => {
       const roomCode = "PROG01";
       const progressiveSettings: RoomSettings = {
         gameMode: "audio-slice",
@@ -260,13 +260,13 @@ describe("Progressive Audio Slice Mode - Host Settings & Progression", () => {
 
       expect(res.status).toBe(200);
       expect(data.success).toBe(true);
-      expect(data.durationSec).toBe(0.1);
-      expect(data.sliceUrl).toContain("duration=0.1");
+      expect(data.durationSec).toBe(1);
+      expect(data.sliceUrl).toContain("duration=1");
       expect(data.sliceType).toBe("progressive");
       expect(data.sliceStep).toBe(1);
 
       const state = RoomStateStore.getRoomRoundState(roomCode);
-      expect(state?.sliceDurationSec).toBe(0.1);
+      expect(state?.sliceDurationSec).toBe(1);
     });
 
     it("sets durationSec to custom sliceDurationSec when sliceType is fixed", async () => {

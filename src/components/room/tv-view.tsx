@@ -36,6 +36,7 @@ import { buildRoomJoinUrl } from "./qr-code-modal";
 import { PROGRESSIVE_SLICE_STEPS } from "@/lib/audio-slice-utils";
 import { formatWrongGuessMessage, RESUME_AUDIO_CUE } from "./wrong-guess-banner";
 import { PodiumView, getSortedPodiumPlayers } from "./podium-view";
+import { RoomPause, useQuestionCountdown } from "./room-pause";
 import { TranslatedLyricsTeleprompter } from "./translated-lyrics-teleprompter";
 import { getMasterVolume, isMasterMuted, subscribeMasterVolume } from "@/lib/audio-volume";
 import { getWaitAllPlayerStatus, calculateSliceRemainingTime } from "./game-view";
@@ -110,7 +111,7 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
   const [origin, setOrigin] = useState("");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [buzzerSecondsLeft, setBuzzerSecondsLeft] = useState(10);
-  const [questionSecondsLeft, setQuestionSecondsLeft] = useState<number | null>(null);
+  const isPaused = Boolean(roomRealtime.pausedAt);
   const [tvAudioTime, setTvAudioTime] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -189,7 +190,13 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
       };
     }
 
-    if (status === "question_active" && activeQuestion?.sliceUrl && audioRef.current) {
+  }, [gameMode, status, activeQuestion?.lyrics, isMuted, settings?.voiceGender]);
+  useEffect(() => {
+    if (gameMode === "ai-lyrics") ttsReader.setSpeechPaused(isPaused);
+  }, [gameMode, isPaused, status, activeQuestion?.lyrics, isMuted, settings?.voiceGender]);
+
+  useEffect(() => {
+    if (!isPaused && status === "question_active" && activeQuestion?.sliceUrl && audioRef.current) {
       audioRef.current.volume = getMasterVolume();
       audioRef.current.muted = isMuted || isMasterMuted() || getMasterVolume() === 0;
       if (isAudioPlaying) {
@@ -204,7 +211,7 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
     return () => {
       audioRef.current?.pause();
     };
-  }, [status, activeQuestion?.sliceUrl, activeQuestion?.lyrics, isAudioPlaying, gameMode, isMuted]);
+  }, [status, activeQuestion?.sliceUrl, isAudioPlaying, isPaused, isMuted]);
 
   // Audio and TTS volume & mute sync
   useEffect(() => {
@@ -224,15 +231,17 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
     return unsub;
   }, [isMuted, gameMode]);
 
+  const buzzDeadline = roomRealtime.buzzDeadline || buzzedPlayer?.deadline;
+  const pausedAt = roomRealtime.pausedAt;
   // Countdown timer during buzzer phase
   useEffect(() => {
     if (status !== "buzzed") return;
 
     let lastTickedSec: number | null = null;
     const tick = () => {
-      const remaining = getBuzzerRemainingSeconds(buzzedPlayer?.deadline);
+      const remaining = getBuzzerRemainingSeconds(buzzDeadline, 10, pausedAt ? Date.parse(pausedAt) : Date.now());
       setBuzzerSecondsLeft(remaining);
-      if (remaining <= 3 && remaining > 0 && remaining !== lastTickedSec) {
+      if (!pausedAt && remaining <= 3 && remaining > 0 && remaining !== lastTickedSec) {
         lastTickedSec = remaining;
         try {
           soundEffects.countdownTick();
@@ -241,46 +250,17 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
     };
     tick();
 
+    if (pausedAt) return;
     const timer = setInterval(tick, 500);
     return () => clearInterval(timer);
-  }, [status, buzzedPlayer?.deadline]);
+  }, [status, buzzDeadline, pausedAt]);
 
-  // Answer countdown timer during question_active phase (buzzer mode only)
-  const answerTimeLimit = roomRealtime.room?.settings?.roundTimeoutSec || 15;
-  useEffect(() => {
-    if (gameMode !== "buzzer" || status !== "question_active") {
-      setQuestionSecondsLeft(null);
-      return;
-    }
-    const durationSec = activeQuestion?.durationSec || 2.0;
-    const startDelay = (durationSec + 1.0) * 1000;
-
-    const timeout = setTimeout(() => {
-      setQuestionSecondsLeft(answerTimeLimit);
-    }, startDelay);
-
-    return () => clearTimeout(timeout);
-  }, [gameMode, status, currentRound, activeQuestion?.durationSec, answerTimeLimit]);
-
-  useEffect(() => {
-    if (gameMode !== "buzzer" || questionSecondsLeft === null || status !== "question_active") return;
-    if (questionSecondsLeft <= 0) return;
-
-    const timer = setInterval(() => {
-      setQuestionSecondsLeft((prev) => {
-        if (prev === null || prev <= 0) return 0;
-        const nextVal = prev - 1;
-        if (nextVal <= 3 && nextVal > 0) {
-          try {
-            soundEffects.countdownTick();
-          } catch {}
-        }
-        return nextVal;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [gameMode, questionSecondsLeft, status]);
+  const questionSecondsLeft = useQuestionCountdown(
+    roomRealtime,
+    gameMode === "buzzer",
+    settings?.roundTimeoutSec || settings?.answerTimeLimit || 15,
+    ((activeQuestion?.durationSec || 2) + 1.5) * 1000
+  );
 
   // Fullscreen toggle handler
   const handleToggleFullscreen = () => {
@@ -364,7 +344,7 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
                   : gameMode === "translated-lyrics"
                   ? "โหมด แปลไทย-อังกฤษ"
                   : isProgressiveSlice
-                  ? "โหมด ตัดเสียงเสี้ยววินาที • ไต่ระดับ (0.1s - 4.0s)"
+                  ? "โหมด ตัดเสียงเสี้ยววินาที • ไต่ระดับ (1s - 5s)"
                   : `โหมด ตัดเสียงเสี้ยววินาที (${tvSliceDuration.toFixed(1)}s)`}
               </p>
             </div>
@@ -403,6 +383,7 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
 
         {/* Right: Controls (Mute, Fullscreen, Leave) */}
         <div className="flex items-center gap-2 sm:gap-3">
+          <RoomPause room={roomRealtime} />
           <button
             type="button"
             onClick={toggleMute}
@@ -573,6 +554,7 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
               {/* Translated Lyrics Mode: Show English text */}
               {gameMode === "translated-lyrics" && activeQuestion?.lyrics && (
                 <TranslatedLyricsTeleprompter
+                  paused={isPaused}
                   lyrics={activeQuestion.lyrics}
                   roundKey={activeQuestion.id || 1}
                   isTvMode={true}
@@ -641,7 +623,7 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
                     ? "เลือกตัวเลือกที่ถูกต้องบนมือถือของคุณ ใครตอบถูกก่อนชนะ!"
                     : gameMode === "audio-slice"
                     ? isProgressiveSlice
-                      ? "เริ่มจาก 0.1s (100 แต้ม) ขยายเวลาฟังเพิ่มได้สูงสุด 4.0s (20 แต้ม)"
+                      ? "เริ่มจาก 1s (100 แต้ม) ขยายเวลาฟังเพิ่มได้สูงสุด 5s (20 แต้ม)"
                       : "กำลังเล่นเสียงเสี้ยววินาที... ผู้เล่นพิมพ์ตอบได้ทันที!"
                     : gameMode === "translated-lyrics" || gameMode === "ai-lyrics"
                     ? "ตอบได้ทันทีโดยไม่ต้องแย่งกดกริ่ง ยิ่งตอบไวยิ่งได้คะแนนเยอะ!"
@@ -652,7 +634,7 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
                 {isProgressiveSlice && (
                   <div className="mt-6 flex flex-col items-center gap-3 max-w-2xl mx-auto">
                     <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold text-xs sm:text-sm shadow-sm">
-                      <span>⚡ ไต่ระดับ (0.1s - 4.0s)</span>
+                      <span>⚡ ไต่ระดับ (1s - 5s)</span>
                       <span className="text-stone-500">•</span>
                       <span>5 สเต็ป (100 ➔ 20 คะแนน)</span>
                     </div>

@@ -1,0 +1,46 @@
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sidebar:empty,
+.inlineEditor:empty {
+  display: none;
+}
+
+.inlineEditor {
+  min-width: 0;
+  scroll-margin-top: 9rem;
+}
+
+.inlineEditor aside,
+.sidebar aside {
+  height: 80dvh;
+}
+
+.workspace dialog[aria-labelledby="lyrics-heading"][open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace dialog[aria-labelledby="lyrics-heading"] textarea {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+@media (min-width: 1024px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(22rem, 35%);
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 5rem;
+    min-width: 0;
+  }
+
+  .sidebar aside {
+    height: calc(100dvh - 6rem);
+  }
+}

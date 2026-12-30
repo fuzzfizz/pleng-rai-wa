@@ -16,7 +16,7 @@ import { POST as createHandler } from "../create/route";
 import { POST as joinHandler } from "../join/route";
 import { RoomService, findDuplicateUserInRoom } from "@/lib/services/room-service";
 import { setAuthUserResolverForTests } from "@/lib/auth-server";
-import { shouldAutoJoinRoom } from "@/app/room/[code]/page";
+import { shouldAutoJoinRoom } from "@/app/room/[code]/room-screen";
 
 describe("Duplicate User Account Join Prevention", () => {
   beforeEach(() => {

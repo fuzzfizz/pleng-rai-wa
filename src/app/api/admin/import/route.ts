@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { filterThaiSongs, songRestriction } from "@/lib/thai-song";
+import { hasVocalLyrics, isInstrumentalVersion, missingVocalsMessage } from "@/lib/lyrics-cleaner";
 import { downloadAndProcessYoutube } from "@/lib/audio-downloader";
 import { uploadAudioToR2 } from "@/lib/r2";
 import { insertSong } from "@/lib/services/song-service";
@@ -18,10 +20,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (isInstrumentalVersion(metadata.title, youtubeUrlOrQuery) ||
+        !hasVocalLyrics(metadata.lyricsFull || metadata.lyrics_full, metadata.lyricsIntro, metadata.lyricsChorus)) {
+      return NextResponse.json({ error: missingVocalsMessage }, { status: 422 });
+    }
+
     const songId = crypto.randomUUID();
     const r2Key = `songs/${songId}/full.mp3`;
 
     // 1. Download and convert to standardized MP3 128kbps via ffmpeg
+    if (!(await filterThaiSongs([metadata], body.apiKey || undefined)).length) {
+      return NextResponse.json({ error: songRestriction }, { status: 422 });
+    }
     const audioResult = await downloadAndProcessYoutube(youtubeUrlOrQuery);
 
     let audioUrl = "";

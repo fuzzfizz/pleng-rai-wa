@@ -242,7 +242,7 @@ export interface Database {
           step: number;
           score: number;
           guesses: Json;
-          completed_at: string;
+          completed_at: string | null;
           created_at?: string;
         };
         Insert: {
@@ -253,7 +253,7 @@ export interface Database {
           step: number;
           score: number;
           guesses?: Json;
-          completed_at?: string;
+          completed_at?: string | null;
           created_at?: string;
         };
         Update: {
@@ -264,7 +264,7 @@ export interface Database {
           step?: number;
           score?: number;
           guesses?: Json;
-          completed_at?: string;
+          completed_at?: string | null;
           created_at?: string;
         };
         Relationships: [];

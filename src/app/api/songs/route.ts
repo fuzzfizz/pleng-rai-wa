@@ -17,9 +17,9 @@ export async function GET(req: NextRequest) {
     const limitParam = searchParams.get("limit");
     const limit = limitParam ? Math.min(1000, Math.max(1, Number(limitParam) || 500)) : 500;
 
-    let songs = await getSongs({ limit });
+    let songs = await getSongs({ limit, readyOnly: true });
 
-    if (!songs || songs.length === 0) {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL && !songs.length) {
       songs = DEMO_SONGS;
     }
 
@@ -32,6 +32,8 @@ export async function GET(req: NextRequest) {
       aliases: Array.isArray(s.aliases) ? s.aliases : [],
       releaseYear: s.releaseYear,
       era: s.era,
+      album: s.album,
+      genreId: s.genreId,
       genre: s.genre,
       capabilities: getSongCapabilities(s),
     }));
@@ -46,7 +48,7 @@ export async function GET(req: NextRequest) {
     );
   } catch (error) {
     console.error("[PublicSongsRoute] Error fetching songs:", error);
-    // Graceful fallback to demo songs on database error
+    if (process.env.NEXT_PUBLIC_SUPABASE_URL) return NextResponse.json({ success: false, songs: [] }, { status: 503 });
     const fallbackSongs = DEMO_SONGS.map((s) => ({
       id: s.id,
       title: s.title,
@@ -54,6 +56,8 @@ export async function GET(req: NextRequest) {
       aliases: s.aliases,
       releaseYear: s.releaseYear,
       era: s.era,
+      album: s.album,
+      genreId: s.genreId,
       genre: s.genre,
       capabilities: getSongCapabilities(s),
     }));

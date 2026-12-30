@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { GET as dailySlice } from "../slice/route";
 import { GET as getDailyHandler } from "../route";
 import { POST as postDailyAttemptHandler } from "../attempt/route";
 import {
@@ -24,6 +25,19 @@ describe("Daily Challenge API Endpoints", () => {
 
   const todayStr = DailyChallengeService.getTodayDateString();
 
+  function submit(action: Record<string, unknown>) {
+    return postDailyAttemptHandler(new Request("http://localhost/api/daily/attempt", {
+      method: "POST",
+      body: JSON.stringify({ date: todayStr, ...action }),
+    }));
+  }
+
+  async function advanceTo(step: number) {
+    for (let current = 1; current < step; current++) {
+      expect((await submit({ step: current, skip: true })).status).toBe(200);
+    }
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
     clearInMemoryDailyStore();
@@ -39,9 +53,9 @@ describe("Daily Challenge API Endpoints", () => {
 
       expect(res.status).toBe(200);
       expect(data.date).toBe(todayStr);
-      expect(data.songId).toBe(dummySong.id);
+      expect(data.songId).toBeUndefined();
       expect(data.isCompleted).toBe(false);
-      expect(data.sliceUrl).toContain(`/api/audio/slice?id=${dummySong.id}`);
+      expect(data.sliceUrl).toBe(`/api/daily/slice?date=${todayStr}&step=1`);
       expect(Array.isArray(data.durationSteps)).toBe(true);
       expect(data.durationSteps.length).toBe(5);
     });
@@ -185,6 +199,46 @@ describe("Daily Challenge API Endpoints", () => {
       expect(data.error).toBe("วันที่นี้ยังไม่เปิดให้เล่นโหมดเพลงรายวัน (เริ่มต้น 2026-11-01)");
     });
 
+    it.each([0, -1, 6, 1.5, "5", null])("rejects invalid scoring step %s", async step => {
+      setAuthUserOverride({ id: "invalid-step" });
+      const response = await postDailyAttemptHandler(new Request("http://localhost/api/daily/attempt", {
+        method: "POST",
+        body: JSON.stringify({ date: todayStr, guessTitle: dummySong.title, step }),
+      }));
+      expect(response.status).toBe(400);
+      expect(await DailyChallengeService.getUserDailyAttempt("invalid-step", todayStr)).toBeNull();
+    });
+
+    it("restores guesses after refresh and rejects replaying an earlier step for more points", async () => {
+      setAuthUserOverride({ id: "progress-user" });
+      const wrong = await submit({ step: 1, guessTitle: "wrong", previousGuesses: ["forged"] });
+      expect((await wrong.json()).progress).toEqual({ step: 2, guesses: ["wrong"] });
+      const refreshed = await getDailyHandler(new Request("http://localhost/api/daily?date=" + todayStr));
+      const data = await refreshed.json();
+      expect(data.progress).toEqual({ step: 2, guesses: ["wrong"] });
+      expect(data.allAttempts).toEqual([]);
+      expect(data.userStats.totalPlayed).toBe(0);
+      expect((await submit({ step: 1, guessTitle: dummySong.title })).status).toBe(409);
+      expect((await submit({ step: 4, guessTitle: dummySong.title })).status).toBe(409);
+      const result = await (await submit({ step: 2, guessTitle: dummySong.title })).json();
+      expect(result.userAttempt.guesses).toEqual(["wrong", dummySong.title]);
+      expect(result.userAttempt.score).toBe(80);
+      expect(result.userStats.totalScore).toBe(80);
+    });
+
+    it("blocks a longer daily slice before the step is unlocked", async () => {
+      setAuthUserOverride({ id: "slice-test" });
+      const response = await dailySlice(new Request("http://localhost/api/daily/slice?date=" + todayStr + "&step=5"));
+      expect(response.status).toBe(409);
+    });
+
+    it("accepts only one advance from two simultaneous requests", async () => {
+      setAuthUserOverride({ id: "daily-race" });
+      const replies = await Promise.all([submit({ step: 1, skip: true }), submit({ step: 1, skip: true })]);
+      expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
+      expect((await DailyChallengeService.getUserDailyAttempt("daily-race", todayStr))?.step).toBe(2);
+    });
+
     it("evaluates correct guess on step 1: awards 100 points and completes challenge", async () => {
       setAuthUserOverride({ id: "user-correct-1" });
 
@@ -214,6 +268,7 @@ describe("Daily Challenge API Endpoints", () => {
 
     it("evaluates correct guess via alias on step 3: awards 60 points", async () => {
       setAuthUserOverride({ id: "user-correct-3" });
+      await advanceTo(3);
 
       const req = new Request("http://localhost:3000/api/daily/attempt", {
         method: "POST",
@@ -236,6 +291,7 @@ describe("Daily Challenge API Endpoints", () => {
 
     it("handles incorrect guess when step < 5: does NOT complete and does NOT reveal song", async () => {
       setAuthUserOverride({ id: "user-wrong-step1" });
+      await advanceTo(2);
 
       const req = new Request("http://localhost:3000/api/daily/attempt", {
         method: "POST",
@@ -259,6 +315,7 @@ describe("Daily Challenge API Endpoints", () => {
 
     it("handles incorrect guess on final step (step 5): marks challenge as failed and reveals song", async () => {
       setAuthUserOverride({ id: "user-failed" });
+      await advanceTo(5);
 
       const req = new Request("http://localhost:3000/api/daily/attempt", {
         method: "POST",
@@ -284,6 +341,7 @@ describe("Daily Challenge API Endpoints", () => {
 
     it("handles surrender: immediately finishes challenge with 0 points and reveals song", async () => {
       setAuthUserOverride({ id: "user-surrender" });
+      await advanceTo(2);
 
       const req = new Request("http://localhost:3000/api/daily/attempt", {
         method: "POST",

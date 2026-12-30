@@ -138,36 +138,14 @@ describe("Audio Slice Randomization Utils", () => {
       expect(calculateSliceStart(undefined as any)).toBe(0);
     });
 
-    it("bounds entire_song slices strictly between 15% and 90% and never within first 0-5 seconds", () => {
-      const song: SongHookMetadata = {
-        duration: 200,
-      };
-
-      // 15% of 200 = 30.0s. 90% of 200 = 180.0s.
-      const minVal = calculateSliceStart(song, 2.0, () => 0, "entire_song");
-      expect(minVal).toBe(30.0);
-      expect(minVal).toBeGreaterThanOrEqual(5.0);
-
-      const maxVal = calculateSliceStart(song, 2.0, () => 1, "entire_song");
-      expect(maxVal).toBe(180.0);
-      expect(maxVal).toBeLessThanOrEqual(200 * 0.9);
-
-      // Mid point: 30 + 0.5 * (180 - 30) = 105.0
-      const midVal = calculateSliceStart(song, 2.0, () => 0.5, "entire_song");
-      expect(midVal).toBe(105.0);
-
-      // For song where 15% is less than 5 seconds (e.g. 20s song -> 15% is 3.0s), minStart must be clamped to at least 5.0s
-      const shortSong: SongHookMetadata = {
-        duration: 20,
-      };
-      const shortMin = calculateSliceStart(shortSong, 2.0, () => 0, "entire_song");
-      expect(shortMin).toBeGreaterThanOrEqual(5.0);
-
-      // Verify random variance for entire_song never dips below 15% or 5 seconds
-      for (let i = 0; i < 30; i++) {
-        const val = calculateSliceStart(song, 2.0, Math.random, "entire_song");
-        expect(val).toBeGreaterThanOrEqual(30.0);
-        expect(val).toBeLessThanOrEqual(180.0);
+    it.each([
+      [209, 5, 15],
+      [210, 5, 15],
+      [211, 15, 20],
+    ])("keeps the whole clip inside the permitted region for %i seconds", (duration, intro, outro) => {
+      for (const length of [1, 5, 20]) {
+        expect(calculateSliceStart({ duration }, length, () => 0, "entire_song")).toBe(intro);
+        expect(calculateSliceStart({ duration }, length, () => 1, "entire_song")).toBe(duration - outro - length);
       }
     });
 

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Added an audio review mode to the admin song library. It loads the full catalog, lets reviewers play each stored recording and jump to its hook, and exports browser-saved findings as CSV.
 
+### Fixed
+
+- Match lyrics search results to the track and artist before using them in single-song imports. Leave unmatched lyrics blank and reject clearly mismatched Japanese-only lyrics for Thai-titled tracks in single and batch extraction.
+
 ## [v1.4.3] - 2026-12-10
 
 ### Fixed

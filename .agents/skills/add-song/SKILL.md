@@ -6,7 +6,7 @@ description: Use when importing, adding, or batch-seeding songs, tracks, or disc
 # Add-Song Workflow (กระบวนการนำเข้า ตรวจสอบคุณภาพ และจัดเก็บเพลงสำหรับเพลงไรวะ)
 
 กระบวนการมาตรฐานสำหรับการนำเข้าเพลง (Song Ingestion Pipeline) เข้าสู่ระบบฐานข้อมูล Supabase และ Cloudflare R2 ของเกม **เพลงไรวะ (Pleng-Rai-Wa)**
-ทำหน้าที่เป็น **Intelligent Orchestrator & Quality Gatekeeper** ควบคุมคุณภาพของไฟล์เสียง, ความถูกต้องของท่อนฮุก (Hook Timing), ความถูกต้องของเนื้อเพลง (Lyrics Ground Truth), และการเสริมรายการคำพ้อง (Aliases Augmentation) เพื่อประสบการณ์การเล่นเกมทายเพลงที่ราบรื่นและสนุกที่สุด
+ตรวจสอบคุณภาพไฟล์เสียง เนื้อร้อง และคำพ้อง ผู้ใช้จะกรอกเวลาฮุกด้วยตัวเองในหน้าแอดมินหลังฟังไฟล์จริง
 
 ผู้ช่วย AI (Agent) **ต้องปฏิบัติตาม 7 ขั้นตอน (Phases) นี้อย่างเคร่งครัดตามลำดับเสมอ**:
 
@@ -29,6 +29,10 @@ description: Use when importing, adding, or batch-seeding songs, tracks, or disc
 ---
 
 ## Phase 1: Pre-Check Duplicates & Workflow Selection (ตรวจสอบความซ้ำซ้อน & เลือกโหมดการทำงาน)
+
+**คัดกรองก่อนค้นหาไฟล์เสียงทุกโหมด** รับเฉพาะเพลงของศิลปินหลักหรือวงไทย ตรวจจากประวัติศิลปิน ไม่ตัดสินจากภาษาในชื่อเพลง ถ้าเป็นต่างชาติให้ข้าม ถ้ายืนยันไม่ได้ให้พักไว้และรายงาน รวมถึงลิงก์ตรงและเพลงในชุด นำเข้าผ่าน scripts/import-song.mjs เพื่อให้ผ่าน filterThaiSongs เสมอ ห้ามเขียนลง Supabase หรือ R2 โดยข้ามการตรวจนี้
+ทุกโหมดต้องตรวจว่ามีเสียงร้องในเวอร์ชันที่กำลังจะเพิ่มก่อนนำเข้า ใช้ไฟล์ที่ผู้ใช้ให้หรือคลังที่มีสิทธิ์เข้าถึง ข้ามเพลงบรรเลงและเวอร์ชันคาราโอเกะ ถ้ายืนยันไม่ได้ให้พักรายการไว้และรายงานผู้ใช้
+
 
 ก่อนเริ่มนำเข้าเพลงเข้าสู่ระบบ ต้องเลือกรูปแบบการทำงานให้เหมาะสมและตรวจสอบว่าเพลงนั้นมีอยู่ในฐานข้อมูลแล้วหรือไม่:
 
@@ -129,15 +133,8 @@ LIMIT 5;
 |  1. Audio Candidate ไม่ชัดเจน / มีแต่ MV ละครสั้น                       |
 |     -> หยุดทันที! แจ้งเตือนผู้ใช้และขอ YouTube URL ตรง (--youtube-url)   |
 |                                                                         |
-|  2. ไม่พบเนื้อเพลงเต็ม (lyricsConfidence = 'not_found')                  |
-|     -> หยุดและถามผู้ใช้:                                                 |
-|        [A] ให้ผู้ใช้วางเนื้อเพลงเอง (--lyrics "<text>")                   |
-|        [B] บันทึกเฉพาะเสียง (ปิดโหมดเนื้อเพลงสำหรับเพลงนี้)               |
-|        [C] ยกเลิกการนำเข้าเพลงนี้                                        |
-|                                                                         |
-|  3. ท่อนฮุก (Hook Timing) สุ่มเสี่ยงผิดพลาด                              |
-|     -> ให้เสนอช่วงวินาทีที่ AI วิเคราะห์ และเปิดให้ระบุ                   |
-|        --hook-start <sec> และ --hook-end <sec>                          |
+|  2. หากยังยืนยันเนื้อร้องไม่ได้ ให้พักรายการและขอเนื้อร้องที่ผู้ใช้ตรวจแล้ว |
+|  3. เว้นเวลาเริ่มและจบฮุกไว้ให้ผู้ใช้กรอกในหน้าแอดมิน                     |
 +-------------------------------------------------------------------------+
 ```
 
@@ -156,12 +153,7 @@ node --env-file=.env.local scripts/import-song.mjs "<ชื่อเพลง �
 # นำเข้าด้วย YouTube URL ตรง (กรณีมีลิงก์เสียงที่ต้องการโดยเฉพาะ)
 node --env-file=.env.local scripts/import-song.mjs "https://www.youtube.com/watch?v=XXXXXXXXXXX"
 
-# นำเข้าพร้อมระบุ Overrides ครบถ้วน (URL ตรง, ท่อนฮุก, และเนื้อเพลงที่เตรียมไว้)
-node --env-file=.env.local scripts/import-song.mjs "<ชื่อเพลง>" \
-  --youtube-url "https://youtu.be/XXXXXXXXXXX" \
-  --hook-start 65 \
-  --hook-end 95 \
-  --lyrics "เนื้อเพลงเต็มบรรทัดที่ 1\nเนื้อเพลงเต็มบรรทัดที่ 2..."
+# ผู้ใช้กรอกเวลาฮุกในหน้าแอดมินภายหลัง
 ```
 
 ### 5.2 ตัวเลือกคำสั่ง (CLI Flags)
@@ -172,12 +164,11 @@ node --env-file=.env.local scripts/import-song.mjs "<ชื่อเพลง>" 
 | `--lyrics <text>` | บังคับใช้เนื้อเพลงเต็มที่ระบุ (ข้ามการค้นหา LRCLIB/Google) | `--lyrics "ท่อนแรก..."` |
 | `--lyrics-intro <text>` | บังคับใช้เนื้อเพลงท่อนเปิด/อินโทร (หรือ `--intro`) | `--lyrics-intro "ท่อนเปิด..."` |
 | `--album <name>` | กำหนดชื่ออัลบั้ม (Studio Album / EP) | `--album "Save My Life"` |
-| `--hook-start <sec>` | ระบุจุดเริ่มต้นของท่อนฮุกเป็นวินาที | `--hook-start 70` |
-| `--hook-end <sec>` | ระบุจุดสิ้นสุดของท่อนฮุกเป็นวินาที | `--hook-end 98` |
+
 | `-h, --help` | แสดงคำแนะนำและตัวอย่างการใช้งาน | `-h` |
 
 ### 5.3 กระบวนการที่เกิดขึ้นภายใน Script (Execution Flow)
-1. สกัดข้อมูล Metadata ด้วย Gemini (`title`, `artist`, `releaseYear`, `genreSlug`, `era`, `hookStartSec`, `hookEndSec`, `lyricsIntro`)
+1. สกัดข้อมูล Metadata ด้วย Gemini (`title`, `artist`, `releaseYear`, `genreSlug`, `era`, `lyricsIntro`)
 2. จัดการท่อนอินโทร (`lyrics_intro`) ตามลำดับความสำคัญ: ตัวเลือก `--lyrics-intro` -> `metadata.lyricsIntro` -> ตัด 2-4 บรรทัดแรกจาก `lyrics_full` อัตโนมัติ (Auto-extract Intro Fallback)
 3. ดาวน์โหลดเสียงจาก YouTube ด้วย `yt-dlp` และแปลงเป็น MP3 128kbps ผ่าน `ffmpeg`
 4. อัปโหลดไฟล์ MP3 ขึ้น Cloudflare R2 ที่ path `songs/<uuid>/full.mp3`
@@ -195,7 +186,7 @@ node --env-file=.env.local scripts/import-song.mjs "<ชื่อเพลง>" 
 - `id`: เป็น UUID ที่ถูกต้อง
 - `audio_url`: ลิงก์ Cloudflare R2 เข้าถึงได้และเล่นได้จริง
 - `lyrics_full`: มีเนื้อเพลงที่ตัดเครดิตแล้ว (Cleaned) หรือระบุสถานะชัดเจน
-- `hook_start_sec` และ `hook_end_sec`: ความยาวท่อนฮุกอยู่ระหว่าง 15-35 วินาที และไม่เกินความยาวเพลงรวม (`duration_sec`)
+- `hook_start_sec` และ `hook_end_sec` เป็น 0 ทั้งคู่ระหว่างรอผู้ใช้กรอกเวลา ตรวจว่าเพลงยังปิดเล่นอยู่
 
 ### 6.2 กฎการเสริมคำพ้อง (Alias Augmentation Rules)
 
@@ -237,7 +228,7 @@ node --env-file=.env.local scripts/import-song.mjs "<ชื่อเพลง>" 
 | **Song ID** | `a1b2c3d4-e5f6-7890-abcd-ef1234567890` |
 | **Audio Source** | YouTube Music Topic (`Silly Fools - Topic`) |
 | **ความยาวเพลง (Duration)** | 258 วินาที (4:18 นาที) |
-| **ท่อนฮุก (Hook Slice)** | วินาทีที่ 68 - 98 (ความยาว 30 วินาที) |
+| **ท่อนฮุก** | รอผู้ใช้กรอกเวลาในหน้าแอดมิน |
 | **ความถูกต้องของเนื้อเพลง** | `verified` (LRCLIB Ground Truth, 1,240 ตัวอักษร) |
 | **URL ไฟล์เสียง (R2)** | `https://r2.pleng-rai-wa.com/songs/.../full.mp3` |
 
@@ -248,8 +239,7 @@ node --env-file=.env.local scripts/import-song.mjs "<ชื่อเพลง>" 
 - `มีแค่ใจดวงเดียวดวงนี้` (ท่อนฮุกที่คนจำสับสนกับชื่อเพลง)
 - `silly fools วัดใจ` (ชื่อศิลปิน + ชื่อเพลง)
 
-#### 🎙️ พรีวิวท่อนฮุก (Chorus Preview):
-> *"มีแค่ใจดวงเดียวดวงนี้ จะยินดีให้เธอทรมาน...\n...จะวัดใจ ให้รู้ไป"*
+
 ```
 
 ---

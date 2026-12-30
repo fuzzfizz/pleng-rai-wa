@@ -15,6 +15,7 @@ export interface TranslatedLyricsTeleprompterProps {
   lyrics: string;
   roundKey?: string | number;
   isTvMode?: boolean;
+  paused?: boolean;
   className?: string;
 }
 
@@ -22,6 +23,7 @@ export function TranslatedLyricsTeleprompter({
   lyrics,
   roundKey,
   isTvMode = false,
+  paused = false,
   className = "",
 }: TranslatedLyricsTeleprompterProps) {
   const [isAutoScrolling, setIsAutoScrolling] = useState<boolean>(true);
@@ -52,7 +54,7 @@ export function TranslatedLyricsTeleprompter({
 
   // Handle smooth 60fps auto-scroll using requestAnimationFrame and timestamp delta
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (paused || typeof window === "undefined") return;
 
     prevTimeRef.current = null;
 
@@ -92,7 +94,7 @@ export function TranslatedLyricsTeleprompter({
         cancelAnimationFrame(animationFrameIdRef.current);
       }
     };
-  }, [isAutoScrolling, isUserInteracting, scrollSpeed]);
+  }, [isAutoScrolling, isUserInteracting, scrollSpeed, paused]);
 
   // Cleanup timeouts on unmount
   useEffect(() => {

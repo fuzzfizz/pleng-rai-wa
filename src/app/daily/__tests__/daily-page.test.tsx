@@ -16,7 +16,7 @@ import DailyPage, {
   THAI_MONTHS_FULL,
   DAILY_CHALLENGE_START_DATE,
   DailyGameplayContent,
-} from "../page";
+} from "../daily-screen";
 import { PROGRESSIVE_SLICE_STEPS, getProgressiveStep } from "@/lib/audio-slice-utils";
 import type { DailyAttempt, DailyUserStats, Song } from "@/types";
 
@@ -270,19 +270,20 @@ describe("Daily Challenge Feature: Gameplay Screen (src/app/daily/page.tsx)", ()
       const html = renderToString(<DailyPage />);
 
       // Verify all 5 slice ladder steps with labels and points
-      expect(html).toContain("0.1s");
+      expect(html).toContain("ตอบถูกตอนนี้ได้ 100 แต้ม");
+      expect(html).toContain("1s");
       expect(html).toContain("100 แต้ม");
 
-      expect(html).toContain("0.5s");
+      expect(html).toContain("2s");
       expect(html).toContain("80 แต้ม");
 
-      expect(html).toContain("1.0s");
+      expect(html).toContain("3s");
       expect(html).toContain("60 แต้ม");
 
-      expect(html).toContain("2.0s");
+      expect(html).toContain("4s");
       expect(html).toContain("40 แต้ม");
 
-      expect(html).toContain("4.0s");
+      expect(html).toContain("5s");
       expect(html).toContain("20 แต้ม");
     });
 
@@ -297,10 +298,10 @@ describe("Daily Challenge Feature: Gameplay Screen (src/app/daily/page.tsx)", ()
       const html = renderToString(<DailyPage />);
 
       // Audio play button
-      expect(html).toContain("ฟัง 0.1s");
+      expect(html).toContain("ฟัง 1s");
 
       // Advance step button
-      expect(html).toContain("ฟังเพิ่ม (+วิ) ➔ 0.5s (-20 แต้ม)");
+      expect(html).toContain("ฟังเพิ่ม (+วิ) ➔ 2s (-20 แต้ม)");
 
       // Surrender button
       expect(html).toContain("ขอยอมแพ้");
@@ -365,41 +366,41 @@ describe("Daily Challenge Feature: Gameplay Screen (src/app/daily/page.tsx)", ()
       expect(PROGRESSIVE_SLICE_STEPS).toHaveLength(5);
       expect(getProgressiveStep(1)).toEqual({
         step: 1,
-        durationSec: 0.1,
+        durationSec: 1,
         points: 100,
-        label: "0.1s",
+        label: "1s",
       });
       expect(getProgressiveStep(2)).toEqual({
         step: 2,
-        durationSec: 0.5,
+        durationSec: 2,
         points: 80,
-        label: "0.5s",
+        label: "2s",
       });
       expect(getProgressiveStep(3)).toEqual({
         step: 3,
-        durationSec: 1.0,
+        durationSec: 3,
         points: 60,
-        label: "1.0s",
+        label: "3s",
       });
       expect(getProgressiveStep(4)).toEqual({
         step: 4,
-        durationSec: 2.0,
+        durationSec: 4,
         points: 40,
-        label: "2.0s",
+        label: "4s",
       });
       expect(getProgressiveStep(5)).toEqual({
         step: 5,
-        durationSec: 4.0,
+        durationSec: 5,
         points: 20,
-        label: "4.0s",
+        label: "5s",
       });
     });
 
     it("clamps invalid step numbers safely to valid range [1, 5]", () => {
-      expect(getProgressiveStep(0).durationSec).toBe(0.1);
-      expect(getProgressiveStep(-3).durationSec).toBe(0.1);
-      expect(getProgressiveStep(99).durationSec).toBe(4.0);
-      expect(getProgressiveStep(NaN).durationSec).toBe(0.1);
+      expect(getProgressiveStep(0).durationSec).toBe(1);
+      expect(getProgressiveStep(-3).durationSec).toBe(1);
+      expect(getProgressiveStep(99).durationSec).toBe(5);
+      expect(getProgressiveStep(NaN).durationSec).toBe(1);
     });
   });
 
@@ -474,6 +475,7 @@ describe("Daily Challenge Feature: Gameplay Screen (src/app/daily/page.tsx)", ()
       );
 
       expect(html).toContain("data-testid=\"daily-completion-prev-day-btn\"");
+      expect(html).toContain("+100 คะแนน");
       expect(html).toContain("⏮️ เล่นเพลงวันก่อนหน้า (12 พ.ย. 2026) ➔");
     });
 
@@ -502,6 +504,7 @@ describe("Daily Challenge Feature: Gameplay Screen (src/app/daily/page.tsx)", ()
       );
 
       expect(html).toContain("data-testid=\"daily-completion-first-day-indicator\"");
+      expect(html).toContain("รอบนี้ได้ 0 คะแนน");
       expect(html).toContain("⏮️ คุณเล่นถึงวันแรกที่เปิดระบบแล้ว (1 พ.ย. 2026)");
       expect(html).not.toContain("data-testid=\"daily-completion-prev-day-btn\"");
     });
@@ -651,7 +654,7 @@ describe("Daily Challenge Feature: Gameplay Screen (src/app/daily/page.tsx)", ()
       const html = renderToString(<DailyRulesModal isOpen={true} onClose={() => {}} />);
       expect(html).toContain("วิธีเล่นโหมดเพลงรายวัน");
       expect(html).toContain("Heardle Progressive Audio Slice");
-      expect(html).toContain("0.1 วินาที (100 คะแนน)");
+      expect(html).toContain("1 วินาที (100 คะแนน)");
       expect(html).toContain("ฟังเพิ่ม (+วิ)");
       expect(html).toContain("เล่นย้อนหลัง");
     });

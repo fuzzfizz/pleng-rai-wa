@@ -20,33 +20,33 @@ describe("Solo Progressive Audio Slice Mode (Task 2)", () => {
 
       expect(PROGRESSIVE_SLICE_STEPS[0]).toEqual({
         step: 1,
-        durationSec: 0.1,
+        durationSec: 1,
         points: 100,
-        label: "0.1s",
+        label: "1s",
       });
       expect(PROGRESSIVE_SLICE_STEPS[1]).toEqual({
         step: 2,
-        durationSec: 0.5,
+        durationSec: 2,
         points: 80,
-        label: "0.5s",
+        label: "2s",
       });
       expect(PROGRESSIVE_SLICE_STEPS[2]).toEqual({
         step: 3,
-        durationSec: 1.0,
+        durationSec: 3,
         points: 60,
-        label: "1.0s",
+        label: "3s",
       });
       expect(PROGRESSIVE_SLICE_STEPS[3]).toEqual({
         step: 4,
-        durationSec: 2.0,
+        durationSec: 4,
         points: 40,
-        label: "2.0s",
+        label: "4s",
       });
       expect(PROGRESSIVE_SLICE_STEPS[4]).toEqual({
         step: 5,
-        durationSec: 4.0,
+        durationSec: 5,
         points: 20,
-        label: "4.0s",
+        label: "5s",
       });
     });
   });
@@ -74,18 +74,18 @@ describe("Solo Progressive Audio Slice Mode (Task 2)", () => {
       }
 
       expect(stepProgression).toEqual([
-        { step: 1, duration: 0.1, points: 100 },
-        { step: 2, duration: 0.5, points: 80 },
-        { step: 3, duration: 1.0, points: 60 },
-        { step: 4, duration: 2.0, points: 40 },
-        { step: 5, duration: 4.0, points: 20 },
+        { step: 1, duration: 1, points: 100 },
+        { step: 2, duration: 2, points: 80 },
+        { step: 3, duration: 3, points: 60 },
+        { step: 4, duration: 4, points: 40 },
+        { step: 5, duration: 5, points: 20 },
       ]);
     });
 
     it("stops advancing when reaching max step 5", () => {
       const maxConfig = getProgressiveStep(5);
       expect(maxConfig.step).toBe(5);
-      expect(maxConfig.durationSec).toBe(4.0);
+      expect(maxConfig.durationSec).toBe(5);
 
       const nextConfig = getNextSliceStep(5);
       expect(nextConfig).toBeNull();
@@ -106,17 +106,17 @@ describe("Solo Progressive Audio Slice Mode (Task 2)", () => {
       fixedDuration: number
     ): number {
       if (sliceType === "progressive") {
-        return PROGRESSIVE_SLICE_STEPS[sliceStep - 1]?.durationSec ?? 0.1;
+        return PROGRESSIVE_SLICE_STEPS[sliceStep - 1]?.durationSec ?? 1;
       }
       return fixedDuration;
     }
 
     it("resolves effective duration correctly in progressive mode for each step", () => {
-      expect(resolveEffectiveDuration("progressive", 1, 2.0)).toBe(0.1);
-      expect(resolveEffectiveDuration("progressive", 2, 2.0)).toBe(0.5);
-      expect(resolveEffectiveDuration("progressive", 3, 2.0)).toBe(1.0);
-      expect(resolveEffectiveDuration("progressive", 4, 2.0)).toBe(2.0);
-      expect(resolveEffectiveDuration("progressive", 5, 2.0)).toBe(4.0);
+      expect(resolveEffectiveDuration("progressive", 1, 2.0)).toBe(1);
+      expect(resolveEffectiveDuration("progressive", 2, 2.0)).toBe(2);
+      expect(resolveEffectiveDuration("progressive", 3, 2.0)).toBe(3);
+      expect(resolveEffectiveDuration("progressive", 4, 2.0)).toBe(4);
+      expect(resolveEffectiveDuration("progressive", 5, 2.0)).toBe(5);
     });
 
     it("resolves effective duration correctly in fixed mode regardless of sliceStep", () => {
@@ -130,8 +130,8 @@ describe("Solo Progressive Audio Slice Mode (Task 2)", () => {
       let step = 2;
       let fixedDuration = 2.0;
 
-      // In progressive mode at step 2 -> 0.5s
-      expect(resolveEffectiveDuration(mode, step, fixedDuration)).toBe(0.5);
+      // In progressive mode at step 2 -> 2s
+      expect(resolveEffectiveDuration(mode, step, fixedDuration)).toBe(2);
 
       // User switches to fixed mode
       mode = "fixed";
@@ -141,9 +141,9 @@ describe("Solo Progressive Audio Slice Mode (Task 2)", () => {
       fixedDuration = 10.0;
       expect(resolveEffectiveDuration(mode, step, fixedDuration)).toBe(10.0);
 
-      // User switches back to progressive mode -> restores step 2 duration (0.5s)
+      // User switches back to progressive mode -> restores step 2 duration (2s)
       mode = "progressive";
-      expect(resolveEffectiveDuration(mode, step, fixedDuration)).toBe(0.5);
+      expect(resolveEffectiveDuration(mode, step, fixedDuration)).toBe(2);
     });
   });
 
@@ -206,7 +206,7 @@ describe("Solo Progressive Audio Slice Mode (Task 2)", () => {
 
       resetRound();
       expect(sliceStep).toBe(1);
-      expect(PROGRESSIVE_SLICE_STEPS[sliceStep - 1].durationSec).toBe(0.1);
+      expect(PROGRESSIVE_SLICE_STEPS[sliceStep - 1].durationSec).toBe(1);
       expect(calculatePointsForSliceStep(sliceStep)).toBe(100);
     });
   });

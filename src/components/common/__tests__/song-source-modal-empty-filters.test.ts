@@ -56,14 +56,18 @@ describe("SongSourceModal Empty Filters Filtering (Genres and Eras with songCoun
           }
           if (table === "songs") {
             return {
-              select: (_cols: string, opts?: any) => {
-                if (opts?.head) {
-                  return Promise.resolve({ count: mockSongs.length, data: null, error: null });
-                }
-                return {
-                  order: () => Promise.resolve({ data: mockSongs, error: null }),
-                };
-              },
+              select: (_cols: string, opts?: { head?: boolean }) => ({
+                eq(column: string, value: string) {
+                  expect(column).toBe("metadata->>playReady");
+                  expect(value).toBe("true");
+                  if (opts?.head) {
+                    return Promise.resolve({ count: mockSongs.length, data: null, error: null });
+                  }
+                  return {
+                    order: () => Promise.resolve({ data: mockSongs, error: null }),
+                  };
+                },
+              }),
             };
           }
           return {};

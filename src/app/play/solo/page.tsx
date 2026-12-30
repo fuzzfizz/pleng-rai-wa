@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef, Suspense } from "react";
+import { isSongEligibleForMode } from "@/lib/song-eligibility";
+import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
+import { readSoloSession, saveSoloSession } from "./solo-session";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -73,8 +75,9 @@ import {
   getProgressiveStep,
   calculatePointsForSliceStep,
   calculateSliceStart,
+  MAX_PROGRESSIVE_DURATION,
 } from "@/lib/audio-slice-utils";
-import { DEMO_SONGS } from "@/lib/constants/demo-songs";
+import type { SongCapabilities } from "@/lib/song-eligibility";
 import { loadPublicSongLibrary, invalidateSongLibraryCache } from "@/lib/services/song-library-cache";
 import { cleanLyricsForGame } from "@/lib/lyrics-cleaner";
 
@@ -87,10 +90,56 @@ function computeHintDeduction(hints: { genre?: string; year?: string; album?: st
   return deduction;
 }
 
+type SoloSong = Song & { capabilities?: SongCapabilities };
+
+async function resolveSongSource(filter: SongFilterConfig, library: SoloSong[]): Promise<{
+  songs: SoloSong[];
+  playlist: Playlist | null;
+  notice: string | null;
+}> {
+  if (filter.type === "playlist" && filter.playlistId) {
+    try {
+      const result = await PlaylistService.getPlaylistById(filter.playlistId);
+      const songs = result?.songs?.filter(song => song.metadata?.playReady === true) ?? [];
+      if (result && songs.length) {
+        return { songs, playlist: result.playlist, notice: isPlaylistPlayable(songs.length)
+          ? null : `เพลย์ลิสต์นี้มี ${songs.length} เพลง (ต่ำกว่า 5 เพลง)` };
+      }
+    } catch {
+      return { songs: [], playlist: null, notice: "โหลดเพลย์ลิสต์ไม่ได้ กรุณาลองอีกครั้ง" };
+    }
+    return { songs: [], playlist: null, notice: "ไม่พบเพลงที่พร้อมเล่นในเพลย์ลิสต์" };
+  }
+
+  const artists = filter.artists?.length ? filter.artists : filter.artist ? [filter.artist] : [];
+  const albums = filter.albums?.length ? filter.albums : filter.album ? [filter.album] : [];
+  const songs = library.filter(song => {
+    if (filter.type === "genre") return filter.genreIds?.length ? filter.genreIds.includes(song.genreId ?? "") : song.genreId === filter.genreId;
+    if (filter.type === "era") return filter.eraIds?.length ? filter.eraIds.includes(song.era ?? "") : song.era === filter.era;
+    if (filter.type === "artist") return artists.includes(song.artist);
+    if (filter.type === "album") return albums.includes(song.album ?? "");
+    return true;
+  });
+  return { songs, playlist: null, notice: null };
+}
+
 function SoloPlayContent() {
   const searchParams = useSearchParams();
   const queryPlaylistId = searchParams.get("playlistId");
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
+  if (isLoading) return null;
+  const storageKey = JSON.stringify(["solo-v1", user?.id ?? null, queryPlaylistId]);
+  return <SoloGame key={storageKey} storageKey={storageKey} queryPlaylistId={queryPlaylistId} userId={user?.id} />;
+}
+
+function SoloGame({ storageKey, queryPlaylistId, userId }: {
+  storageKey: string;
+  queryPlaylistId: string | null;
+  userId?: string;
+}) {
+  const [isPaused, setIsPaused] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const restoredStart = useRef<number | null>(null);
 
   // Playlists State
   const [availablePlaylists, setAvailablePlaylists] = useState<Playlist[]>([]);
@@ -101,10 +150,10 @@ function SoloPlayContent() {
   const [isLoadingPlaylists, setIsLoadingPlaylists] = useState<boolean>(true);
   const [isLoadingSongs, setIsLoadingSongs] = useState<boolean>(true);
   const [playlistNotice, setPlaylistNotice] = useState<string | null>(null);
-  const defaultLibrarySongsRef = useRef<Song[]>(DEMO_SONGS);
+  const defaultLibrarySongsRef = useRef<Song[]>([]);
 
   // Game Setup State
-  const [songsPool, setSongsPool] = useState<Song[]>([]);
+  const [sourceSongs, setSongsPool] = useState<SoloSong[]>([]);
   const [currentSongIndex, setCurrentSongIndex] = useState(0);
   const [gameMode, setGameMode] = useState<GameMode>("audio-slice");
   const [inputMode, setInputMode] = useState<AnswerInputMode>("autocomplete");
@@ -119,7 +168,7 @@ function SoloPlayContent() {
   // Effective slice duration based on sliceType (progressive Heardle ladder vs fixed)
   const effectiveSliceDuration =
     sliceType === "progressive"
-      ? (PROGRESSIVE_SLICE_STEPS[sliceStep - 1]?.durationSec ?? 0.1)
+      ? (PROGRESSIVE_SLICE_STEPS[sliceStep - 1]?.durationSec ?? PROGRESSIVE_SLICE_STEPS[0].durationSec)
       : sliceDuration;
 
   // Gameplay State
@@ -149,8 +198,7 @@ function SoloPlayContent() {
   const [revealDuration, setRevealDuration] = useState<number>(0);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const hasInteractedRef = useRef<boolean>(false);
+  const pausedAudio = useRef<HTMLAudioElement | null>(null);
 
   // Sync audio element volume with master volume in real-time
   useEffect(() => {
@@ -164,29 +212,60 @@ function SoloPlayContent() {
     return () => unsubscribe();
   }, []);
 
-  const currentSong: Song | null =
-    songsPool && songsPool.length > 0
-      ? songsPool[currentSongIndex] || songsPool[0]
-      : null;
+  const [buzzerPlayRegion, setBuzzerPlayRegion] = useState<"hook" | "entire_song">("entire_song");
+  const songsPool = useMemo(() => sourceSongs.filter(song =>
+    isSongEligibleForMode(song.capabilities ?? song, {
+      gameMode, lyricsType, buzzerPlayRegion, sliceRandomRegion: "entire_song",
+    })
+  ), [sourceSongs, gameMode, lyricsType, buzzerPlayRegion]);
+
+  const selectedSong = songsPool[currentSongIndex] ?? songsPool[0];
+  const [roundSong, setRoundSong] = useState<Song | null>(null);
+  const [roundRetry, setRoundRetry] = useState(0);
+  const [failedSongId, setFailedSongId] = useState<string | null>(null);
+  const currentSong = selectedSong?.id === roundSong?.id ? roundSong : null;
+  const roundFailed = Boolean(selectedSong && failedSongId === selectedSong.id);
+  const loadingRound = selectedSong && !currentSong && !roundFailed;
+
+  useEffect(() => {
+    if (!selectedSong) {
+      setRoundSong(null);
+      return;
+    }
+    const controller = new AbortController();
+    setFailedSongId(null);
+    setRoundSong(null);
+    fetch(`/api/songs/solo?id=${encodeURIComponent(selectedSong.id)}`, { signal: controller.signal })
+      .then(res => {
+        if (!res.ok) throw new Error("Song unavailable");
+        return res.json();
+      })
+      .then(({ song }) => {
+        if (song?.id !== selectedSong.id) throw new Error("Unexpected song");
+        if (!controller.signal.aborted) setRoundSong(song);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailedSongId(selectedSong.id);
+      });
+    return () => controller.abort();
+  }, [selectedSong?.id, roundRetry]);
 
   // Recalculate randomized slice start whenever the current song/round changes
   useEffect(() => {
     if (currentSong) {
-      const maxDur = sliceType === "progressive" ? 4.0 : sliceDuration;
-      setRoundSliceStartSec(calculateSliceStart(currentSong, maxDur));
+      const maxDur = sliceType === "progressive" ? MAX_PROGRESSIVE_DURATION : sliceDuration;
+      const start = restoredStart.current;
+      setRoundSliceStartSec(start !== null && start + maxDur <= (currentSong.durationSec ?? Infinity)
+        ? start : calculateSliceStart(currentSong, maxDur));
+      restoredStart.current = null;
     }
-  }, [currentSongIndex, currentSong?.id, sliceType, sliceDuration]);
-
-  // Reset slice step when advancing to next song
-  useEffect(() => {
-    setSliceStep(1);
-  }, [currentSongIndex]);
+  }, [currentSongIndex, currentSong, sliceType, sliceDuration]);
 
   // Helper to reset round sounds & answers
   const resetRoundState = () => {
     audioRef.current?.pause();
     ttsReader.stopSpeaking();
-    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+
     setIsPlayingAudio(false);
     setIsBuzzed(false);
     setBuzzerCountdown(null);
@@ -209,74 +288,72 @@ function SoloPlayContent() {
   useEffect(() => {
     setIsMuted(isMasterMuted());
     let isMounted = true;
+    const saved = readSoloSession(storageKey);
 
     async function initialize() {
       setIsLoadingPlaylists(true);
 
-      // 1. Fetch playable songs with full details (audioUrl, lyrics) via /api/admin/songs?limit=500
       let librarySongs: Song[] = [];
       try {
-        const res = await fetch("/api/admin/songs?limit=500");
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && Array.isArray(data.songs) && data.songs.length > 0) {
-            librarySongs = data.songs;
-            defaultLibrarySongsRef.current = data.songs;
-            if (isMounted && !queryPlaylistId?.trim()) {
-              // Only update songsPool if player hasn't already started playing/interacting with initial song
-              if (!hasInteractedRef.current) {
-                setSongsPool(data.songs);
-                setCurrentSongIndex(0);
-              }
-              setIsLoadingSongs(false);
-            }
-          } else {
-            librarySongs = DEMO_SONGS;
-            defaultLibrarySongsRef.current = DEMO_SONGS;
-            if (isMounted && !queryPlaylistId?.trim()) {
-              if (!hasInteractedRef.current) {
-                setSongsPool(DEMO_SONGS);
-                setCurrentSongIndex(0);
-              }
-              setIsLoadingSongs(false);
-            }
-          }
-        } else {
-          librarySongs = DEMO_SONGS;
-          defaultLibrarySongsRef.current = DEMO_SONGS;
-          if (isMounted && !queryPlaylistId?.trim()) {
-            if (!hasInteractedRef.current) {
-              setSongsPool(DEMO_SONGS);
-              setCurrentSongIndex(0);
-            }
-            setIsLoadingSongs(false);
-          }
+        const res = await fetch("/api/songs?limit=1000");
+        if (!res.ok) throw new Error("Catalog unavailable");
+        const data = await res.json();
+        if (data.success && Array.isArray(data.songs)) {
+          librarySongs = data.songs;
         }
-      } catch (err) {
-        console.warn("Could not load songs from /api/admin/songs for solo play, using fallback:", err);
-        librarySongs = DEMO_SONGS;
-        defaultLibrarySongsRef.current = DEMO_SONGS;
-        if (isMounted && !queryPlaylistId?.trim()) {
-          if (!hasInteractedRef.current) {
-            setSongsPool(DEMO_SONGS);
-            setCurrentSongIndex(0);
-          }
-          setIsLoadingSongs(false);
-        }
-      } finally {
-        if (isMounted && !queryPlaylistId?.trim()) {
-          setIsLoadingSongs(false);
-        }
+      } catch {
+        if (isMounted) setPlaylistNotice("โหลดคลังเพลงไม่ได้ กรุณาลองอีกครั้ง");
       }
+      if (!isMounted) return;
+      defaultLibrarySongsRef.current = librarySongs;
+      const filter = saved?.filter ?? (queryPlaylistId
+        ? { type: "playlist" as const, playlistId: queryPlaylistId }
+        : { type: "all" as const });
+      const loadSource = async () => {
+        const source = await resolveSongSource(filter, librarySongs);
+        if (!isMounted) return;
+        setSongsPool(source.songs);
+        setActivePlaylist(source.playlist);
+        setSelectedFilter(filter);
+        setSelectedPlaylistId(filter.playlistId ?? "all");
+        if (source.notice) setPlaylistNotice(source.notice);
 
-      // Also prime public song library cache in background for autocomplete
-      loadPublicSongLibrary().catch(() => {});
+        if (saved) {
+          setGameMode(saved.gameMode);
+          setInputMode(saved.inputMode);
+          setSliceType(saved.sliceType);
+          setSliceDuration(saved.sliceDuration);
+          setLyricsType(saved.lyricsType);
+          setVoiceGender(saved.voiceGender);
+          setBuzzerPlayRegion(saved.buzzerPlayRegion);
+          setTotalScore(saved.totalScore);
+          const playable = source.songs.filter(song => isSongEligibleForMode(song.capabilities ?? song, {
+            gameMode: saved.gameMode, lyricsType: saved.lyricsType,
+            buzzerPlayRegion: saved.buzzerPlayRegion, sliceRandomRegion: "entire_song",
+          }));
+          const index = playable.findIndex(song => song.id === saved.songId);
+          if (index >= 0) {
+            restoredStart.current = saved.roundSliceStartSec;
+            setCurrentSongIndex(index);
+            setSliceStep(saved.sliceStep);
+            setRevealedHints(saved.revealedHints);
+            setHintLevel(Object.keys(saved.revealedHints).length);
+            setUserGuess(saved.userGuess);
+            setIsRevealed(saved.isRevealed);
+            setIsBuzzed(saved.isBuzzed);
+            setBuzzerCountdown(saved.buzzerCountdown);
+            setIsPaused(true);
+          }
+        }
+        setIsLoadingSongs(false);
+      };
+      const loadingSource = loadSource();
 
       // 2. Fetch playlists
       try {
         const publicPromise = PlaylistService.getPublicPlaylists();
-        const userPromise = user?.id
-          ? PlaylistService.getUserPlaylists(user.id)
+        const userPromise = userId
+          ? PlaylistService.getUserPlaylists(userId)
           : Promise.resolve([]);
 
         const [publicList, userList] = await Promise.all([
@@ -299,44 +376,7 @@ function SoloPlayContent() {
         if (isMounted) setIsLoadingPlaylists(false);
       }
 
-      // 3. Resolve initial playlist if query param exists
-      const targetPlaylistId = queryPlaylistId?.trim();
-      if (targetPlaylistId) {
-        if (isMounted) {
-          setSelectedPlaylistId(targetPlaylistId);
-          setSelectedFilter({ type: "playlist", playlistId: targetPlaylistId });
-          setIsLoadingSongs(true);
-        }
-        try {
-          const result = await PlaylistService.getPlaylistById(targetPlaylistId);
-          if (!isMounted) return;
-
-          if (result && result.songs && result.songs.length > 0) {
-            setSongsPool(result.songs);
-            setActivePlaylist(result.playlist);
-            setCurrentSongIndex(0);
-            if (!isPlaylistPlayable(result.songs.length)) {
-              setPlaylistNotice(
-                `เพลย์ลิสต์นี้มี ${result.songs.length} เพลง (ต่ำกว่า 5 เพลง)`
-              );
-            }
-          } else {
-            setSongsPool(librarySongs.length > 0 ? librarySongs : DEMO_SONGS);
-            setPlaylistNotice("ไม่พบเพลงในเพลย์ลิสต์ที่ระบุ กำลังใช้คลังเพลงหลักแทน");
-          }
-        } catch {
-          if (isMounted) {
-            setSongsPool(librarySongs.length > 0 ? librarySongs : DEMO_SONGS);
-            setPlaylistNotice("ไม่สามารถโหลดเพลย์ลิสต์ได้ กำลังใช้คลังเพลงหลักแทน");
-          }
-        } finally {
-          if (isMounted) setIsLoadingSongs(false);
-        }
-      } else {
-        if (isMounted && !hasInteractedRef.current && librarySongs.length > 0) {
-          setSongsPool(librarySongs);
-        }
-      }
+      await loadingSource;
     }
 
     initialize();
@@ -345,13 +385,12 @@ function SoloPlayContent() {
       isMounted = false;
       ttsReader.stopSpeaking();
       audioRef.current?.pause();
-      if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
     };
-  }, [user?.id, queryPlaylistId]);
+  }, [storageKey, userId, queryPlaylistId]);
 
   // Autoplay hook audio when answer is revealed in Solo mode
   useEffect(() => {
-    if (isRevealed && currentSong?.audioUrl) {
+    if (!isPaused && isRevealed && currentSong?.audioUrl) {
       audioRef.current?.pause();
       const audio = new Audio(currentSong.audioUrl);
       const startSec = getInitialHookPosition(currentSong.hookStartSec);
@@ -392,7 +431,7 @@ function SoloPlayContent() {
         audio.onended = null;
       };
     }
-  }, [isRevealed, currentSong?.audioUrl, currentSong?.hookStartSec]);
+  }, [isPaused, isRevealed, currentSong?.audioUrl, currentSong?.hookStartSec]);
 
   // Handle seeking in solo reveal player
   const handleRevealSeek = (newTime: number) => {
@@ -426,100 +465,13 @@ function SoloPlayContent() {
     setIsLoadingSongs(true);
     setPlaylistNotice(null);
 
-    try {
-      if (filter.type === "playlist" && filter.playlistId) {
-        setSelectedPlaylistId(filter.playlistId);
-        const result = await PlaylistService.getPlaylistById(filter.playlistId);
-        if (result && result.songs && result.songs.length > 0) {
-          setSongsPool(result.songs);
-          setActivePlaylist(result.playlist);
-          if (!isPlaylistPlayable(result.songs.length)) {
-            setPlaylistNotice(
-              `เพลย์ลิสต์นี้มี ${result.songs.length} เพลง (ต่ำกว่า 5 เพลง)`
-            );
-          }
-        } else {
-          setSongsPool([]);
-          setActivePlaylist(null);
-          setPlaylistNotice("ไม่พบเพลงที่ตรงกับตัวกรอง");
-        }
-      } else {
-        setSelectedPlaylistId("all");
-        setActivePlaylist(null);
-
-        const queryParams = new URLSearchParams();
-        if (filter.type === "genre" && filter.genreId) {
-          queryParams.set("genreId", filter.genreId);
-        }
-        if (filter.type === "era" && filter.era) {
-          queryParams.set("era", filter.era);
-        }
-        if (filter.type === "artist") {
-          if (filter.artists && filter.artists.length > 0) {
-            queryParams.set("artists", filter.artists.join(","));
-            queryParams.set("artist", filter.artists[0]);
-          } else if (filter.artist) {
-            queryParams.set("artist", filter.artist);
-          }
-        }
-        if (filter.type === "album") {
-          if (filter.albums && filter.albums.length > 0) {
-            queryParams.set("albums", filter.albums.join(","));
-            queryParams.set("album", filter.albums[0]);
-          } else if (filter.album) {
-            queryParams.set("album", filter.album);
-          }
-        }
-
-        const queryString = queryParams.toString();
-        const url = queryString ? `/api/admin/songs?${queryString}` : "/api/admin/songs";
-
-        const res = await fetch(url);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && Array.isArray(data.songs) && data.songs.length > 0) {
-            setSongsPool(data.songs);
-          } else {
-            if (filter.type === "all") {
-              setSongsPool(
-                defaultLibrarySongsRef.current.length > 0
-                  ? defaultLibrarySongsRef.current
-                  : DEMO_SONGS
-              );
-            } else {
-              setSongsPool([]);
-              setPlaylistNotice("ไม่พบเพลงที่ตรงกับตัวกรอง");
-            }
-          }
-        } else {
-          if (filter.type === "all") {
-            setSongsPool(
-              defaultLibrarySongsRef.current.length > 0
-                ? defaultLibrarySongsRef.current
-                : DEMO_SONGS
-            );
-          } else {
-            setSongsPool([]);
-            setPlaylistNotice("ไม่พบเพลงที่ตรงกับตัวกรอง");
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("Error filtering songs in solo mode:", err);
-      if (filter.type === "all") {
-        setSongsPool(
-          defaultLibrarySongsRef.current.length > 0
-            ? defaultLibrarySongsRef.current
-            : DEMO_SONGS
-        );
-      } else {
-        setSongsPool([]);
-        setPlaylistNotice("ไม่พบเพลงที่ตรงกับตัวกรอง");
-      }
-    } finally {
-      setCurrentSongIndex(0);
-      setIsLoadingSongs(false);
-    }
+    const source = await resolveSongSource(filter, defaultLibrarySongsRef.current);
+    setSongsPool(source.songs);
+    setActivePlaylist(source.playlist);
+    setSelectedPlaylistId(filter.playlistId ?? "all");
+    setPlaylistNotice(source.notice);
+    setCurrentSongIndex(0);
+    setIsLoadingSongs(false);
   };
 
   // Handler for user switching playlist in dropdown (legacy backward compatibility)
@@ -531,24 +483,72 @@ function SoloPlayContent() {
     }
   };
 
+  useEffect(() => {
+    if (!currentSong || isLoadingSongs || isPaused) return;
+    setSaveFailed(!saveSoloSession(storageKey, {
+      songId: currentSong.id, filter: selectedFilter, gameMode, inputMode, sliceType, sliceStep,
+      sliceDuration, roundSliceStartSec, lyricsType, voiceGender, buzzerPlayRegion, totalScore,
+      revealedHints, userGuess, isRevealed, isBuzzed, buzzerCountdown,
+    }));
+  }, [storageKey, currentSong, isLoadingSongs, isPaused, selectedFilter, gameMode, inputMode,
+    sliceType, sliceStep, sliceDuration, roundSliceStartSec, lyricsType, voiceGender,
+    buzzerPlayRegion, totalScore, revealedHints, userGuess, isRevealed, isBuzzed, buzzerCountdown]);
+
+  const pauseGame = useCallback(() => {
+    pausedAudio.current = isPlayingAudio && !isRevealed ? audioRef.current : null;
+    audioRef.current?.pause();
+    ttsReader.stopSpeaking();
+    setIsAITalking(false);
+    setIsPlayingAudio(false);
+    setIsPaused(true);
+  }, [isPlayingAudio, isRevealed]);
+
+  useEffect(() => {
+    if (!currentSong || isPaused) return;
+    const onVisibilityChange = () => {
+      if (document.hidden) pauseGame();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [currentSong, isPaused, pauseGame]);
+
+  const resumeGame = () => {
+    setIsPaused(false);
+    const audio = pausedAudio.current;
+    pausedAudio.current = null;
+    if (audio && !audio.ended) {
+      setIsPlayingAudio(true);
+      audio.play().catch(() => setIsPlayingAudio(false));
+    }
+  };
+
+  const startOver = () => {
+    setSaveFailed(!saveSoloSession(storageKey, null));
+    resetRoundState();
+    pausedAudio.current = null;
+    setTotalScore(0);
+    setCurrentSongIndex(songsPool.length > 1 ? (currentSongIndex + 1) % songsPool.length : 0);
+    setIsPaused(false);
+  };
+
   // Keyboard shortcut for Buzzer (Spacebar)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === "Space" && gameMode === "buzzer" && isPlayingAudio && !isBuzzed && !isRevealed) {
+      if (!isPaused && e.code === "Space" && gameMode === "buzzer" && isPlayingAudio && !isBuzzed && !isRevealed) {
         e.preventDefault();
         handleBuzz();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [gameMode, isPlayingAudio, isBuzzed, isRevealed]);
+  }, [gameMode, isPlayingAudio, isBuzzed, isRevealed, isPaused]);
 
   // Clean up sounds and speech on unmount
   useEffect(() => {
     return () => {
       audioRef.current?.pause();
       ttsReader.stopSpeaking();
-      if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+
     };
   }, []);
 
@@ -565,7 +565,6 @@ function SoloPlayContent() {
   // Play Audio Slice
   const handlePlaySlice = async (customDuration?: number) => {
     if (!currentSong) return;
-    hasInteractedRef.current = true;
     playClickSound();
     audioRef.current?.pause();
 
@@ -586,6 +585,7 @@ function SoloPlayContent() {
 
     audio.onended = () => setIsPlayingAudio(false);
     audio.onerror = () => {
+      if (audioRef.current !== audio || pausedAudio.current === audio) return;
       // Fallback: If slice route fails, play direct song audio from hook timestamp
       if (currentSong.audioUrl && currentSong.audioUrl.startsWith("http")) {
         try {
@@ -595,14 +595,14 @@ function SoloPlayContent() {
           fallbackAudio.muted = isMasterMuted();
           audioRef.current = fallbackAudio;
           fallbackAudio.onended = () => setIsPlayingAudio(false);
+          fallbackAudio.ontimeupdate = () => {
+            if (fallbackAudio.currentTime >= startSec + duration) {
+              fallbackAudio.pause();
+              if (audioRef.current === fallbackAudio) setIsPlayingAudio(false);
+            }
+          };
           fallbackAudio
             .play()
-            .then(() => {
-              setTimeout(() => {
-                fallbackAudio.pause();
-                setIsPlayingAudio(false);
-              }, duration * 1000);
-            })
             .catch(() => {
               setIsPlayingAudio(false);
               playCountdownTickSound(5);
@@ -638,13 +638,13 @@ function SoloPlayContent() {
   // Start Buzzer Game Mode song stream
   const handleToggleBuzzerSong = () => {
     if (!currentSong) return;
-    hasInteractedRef.current = true;
     if (isPlayingAudio) {
       audioRef.current?.pause();
       setIsPlayingAudio(false);
     } else {
       playClickSound();
       const audio = new Audio(currentSong.audioUrl);
+      if (buzzerPlayRegion === "hook") audio.currentTime = currentSong.hookStartSec ?? 0;
       audio.volume = getMasterVolume();
       audio.muted = isMasterMuted();
       audioRef.current = audio;
@@ -665,7 +665,6 @@ function SoloPlayContent() {
   // Hit Buzzer!
   const handleBuzz = () => {
     if (!currentSong) return;
-    hasInteractedRef.current = true;
     if (isBuzzed || isRevealed) return;
     audioRef.current?.pause();
     setIsPlayingAudio(false);
@@ -677,29 +676,26 @@ function SoloPlayContent() {
 
     // Start 15-second answer countdown
     setBuzzerCountdown(15);
-    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
-
-    countdownIntervalRef.current = setInterval(() => {
-      setBuzzerCountdown((prev) => {
-        if (prev === null || prev <= 1) {
-          if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
-          playWrongSound();
-          setFeedback({ isCorrect: false, message: "หมดเวลาตอบคำถาม!" });
-          setIsRevealed(true);
-          return 0;
-        }
-        if (prev <= 3 && prev > 0) {
-          playCountdownTickSound(prev);
-        }
-        return prev - 1;
-      });
-    }, 1000);
   };
+
+  useEffect(() => {
+    if (isPaused || isRevealed || buzzerCountdown === null) return;
+    if (buzzerCountdown === 0) {
+      playWrongSound();
+      setFeedback({ isCorrect: false, message: "หมดเวลาตอบคำถาม!" });
+      setIsRevealed(true);
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (buzzerCountdown <= 3) playCountdownTickSound(buzzerCountdown);
+      setBuzzerCountdown(buzzerCountdown - 1);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [isPaused, isRevealed, buzzerCountdown]);
 
   // Play AI Lyrics
   const handleSpeakLyrics = () => {
     if (!currentSong) return;
-    hasInteractedRef.current = true;
     playClickSound();
     const rawLyrics =
       lyricsType === "full"
@@ -779,11 +775,10 @@ function SoloPlayContent() {
 
   // Submit Answer
   const handleSubmitAnswer = (answerToSubmit?: string) => {
-    if (!currentSong) return;
+    if (!currentSong || isPaused || isRevealed) return;
     const finalAnswer = (answerToSubmit ?? userGuess).trim();
     if (!finalAnswer) return;
 
-    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
     setBuzzerCountdown(null);
 
     const result = checkAnswer(finalAnswer, currentSong);
@@ -844,24 +839,7 @@ function SoloPlayContent() {
   // Next Question
   const handleNextSong = () => {
     playClickSound();
-    audioRef.current?.pause();
-    ttsReader.stopSpeaking();
-    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
-
-    setIsPlayingAudio(false);
-    setIsBuzzed(false);
-    setBuzzerCountdown(null);
-    setIsRevealed(false);
-    setRevealCurrentTime(0);
-    setRevealDuration(0);
-    setHintLevel(0);
-    setRevealedHints({});
-    setIsHintModalOpen(false);
-    setUserGuess("");
-    setFeedback(null);
-    setAutocompleteSuggestions([]);
-    setIsAITalking(false);
-    setSliceStep(1);
+    resetRoundState();
 
     // Pick next random song
     if (songsPool.length === 0) return;
@@ -869,10 +847,23 @@ function SoloPlayContent() {
     setCurrentSongIndex(nextIdx);
     const nextSong = songsPool[nextIdx];
     if (nextSong) {
-      const maxDur = sliceType === "progressive" ? 4.0 : sliceDuration;
+      const maxDur = sliceType === "progressive" ? MAX_PROGRESSIVE_DURATION : sliceDuration;
       setRoundSliceStartSec(calculateSliceStart(nextSong, maxDur));
     }
   };
+
+  if (isPaused && currentSong) {
+    return (
+      <main className="min-h-[100dvh] grid place-content-center gap-4 text-center p-6">
+        <h1 className="text-2xl font-bold">พักเกมอยู่</h1>
+        <p>เพลงที่ {currentSongIndex + 1} จาก {songsPool.length}</p>
+        {saveFailed && <p role="alert">บันทึกเกมไม่ได้ หากปิดหน้านี้อาจเสียความคืบหน้า</p>}
+        <button className="rounded-xl bg-amber-500 text-stone-950 font-bold p-3" onClick={resumeGame}>เล่นต่อ</button>
+        <button className="p-3 underline" onClick={startOver}>เริ่มเกมใหม่</button>
+        <Link href="/" className="p-3">กลับหน้าหลัก</Link>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen min-h-[100dvh] bg-[var(--background)] text-stone-900 dark:text-stone-100 flex flex-col font-sans bg-radial-glow overflow-x-hidden pt-safe pb-safe">
@@ -902,6 +893,11 @@ function SoloPlayContent() {
 
         {/* Controls */}
         <div className="flex items-center gap-2">
+          <button type="button" disabled={!currentSong || isLoadingSongs} onClick={pauseGame}
+            aria-label="พักเกม" title="พักเกม"
+            className="min-h-11 min-w-11 flex items-center justify-center gap-1 rounded-xl border border-stone-300 dark:border-stone-700 disabled:opacity-50">
+            <Pause className="w-4 h-4" /><span className="hidden sm:inline text-xs">พักเกม</span>
+          </button>
           <SettingsMenu />
           <button
             type="button"
@@ -966,10 +962,9 @@ function SoloPlayContent() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-stone-100 dark:bg-stone-900/80 p-1.5 rounded-2xl border border-stone-200 dark:border-stone-800">
           <button
             onClick={() => {
+              resetRoundState();
+              setCurrentSongIndex(0);
               setGameMode("audio-slice");
-              setIsBuzzed(false);
-              setIsPlayingAudio(false);
-              ttsReader.stopSpeaking();
             }}
             className={`min-h-[44px] lg:min-h-[50px] py-2 lg:py-2.5 px-3 lg:px-4 rounded-xl text-xs lg:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               gameMode === "audio-slice" ? "bg-amber-500 text-stone-950 shadow-sm" : "text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white"
@@ -981,9 +976,9 @@ function SoloPlayContent() {
 
           <button
             onClick={() => {
+              resetRoundState();
+              setCurrentSongIndex(0);
               setGameMode("buzzer");
-              setIsPlayingAudio(false);
-              ttsReader.stopSpeaking();
             }}
             className={`min-h-[44px] lg:min-h-[50px] py-2 lg:py-2.5 px-3 lg:px-4 rounded-xl text-xs lg:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               gameMode === "buzzer" ? "bg-amber-500 text-stone-950 shadow-sm" : "text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white"
@@ -995,10 +990,9 @@ function SoloPlayContent() {
 
           <button
             onClick={() => {
+              resetRoundState();
+              setCurrentSongIndex(0);
               setGameMode("ai-lyrics");
-              setIsPlayingAudio(false);
-              setIsBuzzed(false);
-              ttsReader.stopSpeaking();
             }}
             className={`min-h-[44px] lg:min-h-[50px] py-2 lg:py-2.5 px-3 lg:px-4 rounded-xl text-xs lg:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               gameMode === "ai-lyrics" ? "bg-amber-500 text-stone-950 shadow-sm" : "text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white"
@@ -1010,10 +1004,9 @@ function SoloPlayContent() {
 
           <button
             onClick={() => {
+              resetRoundState();
+              setCurrentSongIndex(0);
               setGameMode("translated-lyrics");
-              setIsPlayingAudio(false);
-              setIsBuzzed(false);
-              ttsReader.stopSpeaking();
             }}
             className={`min-h-[44px] lg:min-h-[50px] py-2 lg:py-2.5 px-3 lg:px-4 rounded-xl text-xs lg:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               gameMode === "translated-lyrics" ? "bg-amber-500 text-stone-950 shadow-sm" : "text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white"
@@ -1026,7 +1019,61 @@ function SoloPlayContent() {
 
         {/* Game Mode Interactive Play Area */}
         <div className="bg-white/80 dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800 rounded-3xl p-6 sm:p-8 lg:p-10 shadow-sm dark:shadow-2xl backdrop-blur-xl relative overflow-hidden">
-          {isLoadingSongs ? (
+          {gameMode === "buzzer" && (
+            <label className="flex items-center justify-center gap-3 py-3 text-sm">
+              เริ่มเล่นเพลงจาก
+              <select
+                className="rounded-lg border bg-white p-2 dark:bg-stone-900"
+                disabled={isPlayingAudio || isBuzzed}
+                value={buzzerPlayRegion}
+                onChange={event => {
+                  resetRoundState();
+                  setBuzzerPlayRegion(event.target.value === "hook" ? "hook" : "entire_song");
+                  setCurrentSongIndex(0);
+                }}
+              >
+                <option value="entire_song">ต้นเพลง</option>
+                <option value="hook">ท่อนฮุก</option>
+              </select>
+            </label>
+          )}
+
+          {gameMode === "ai-lyrics" && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetRoundState();
+                    setCurrentSongIndex(0);
+                    setLyricsType("chorus");
+                  }}
+                  className={`min-h-[44px] lg:min-h-[48px] px-4 lg:px-5 py-2 lg:py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all cursor-pointer flex items-center justify-center touch-manipulation ${
+                    lyricsType === "chorus" || !lyricsType
+                      ? "bg-amber-500 text-stone-950 shadow-sm"
+                      : "bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-400 hover:border-stone-300 dark:hover:border-stone-700"
+                  }`}
+                >
+                  🎵 ท่อนฮุก (Chorus)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetRoundState();
+                    setCurrentSongIndex(0);
+                    setLyricsType("intro");
+                  }}
+                  className={`min-h-[44px] lg:min-h-[48px] px-4 lg:px-5 py-2 lg:py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all cursor-pointer flex items-center justify-center touch-manipulation ${
+                    lyricsType === "intro"
+                      ? "bg-amber-500 text-stone-950 shadow-sm"
+                      : "bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-400 hover:border-stone-300 dark:hover:border-stone-700"
+                  }`}
+                >
+                  🎼 ท่อนเปิด (Intro)
+                </button>
+              </div>
+          )}
+
+          {isLoadingSongs || loadingRound ? (
             <div className="flex flex-col items-center justify-center py-20 space-y-4 text-center">
               <Loader2 className="w-10 h-10 animate-spin text-amber-500" />
               <p className="text-sm font-medium text-stone-600 dark:text-stone-300">
@@ -1040,18 +1087,18 @@ function SoloPlayContent() {
               </div>
               <div className="max-w-md">
                 <h4 className="text-base font-bold text-stone-900 dark:text-white mb-1">
-                  ไม่พบเพลงที่ตรงกับตัวกรอง
+                  {roundFailed ? "โหลดเพลงนี้ไม่สำเร็จ" : "ไม่พบเพลงที่ตรงกับตัวกรอง"}
                 </h4>
                 <p className="text-xs text-stone-500 dark:text-stone-400">
-                  {playlistNotice || "ไม่พบเพลงในเงื่อนไขที่เลือก กรุณาเลือกแหล่งเพลงหรือตัวกรองอื่น"}
+                  {roundFailed ? "ลองโหลดอีกครั้งหรือเปลี่ยนแหล่งเพลง" : playlistNotice || "ไม่พบเพลงในเงื่อนไขที่เลือก กรุณาเลือกแหล่งเพลงหรือตัวกรองอื่น"}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => handleApplyFilter({ type: "all" })}
+                onClick={() => roundFailed ? setRoundRetry(value => value + 1) : handleApplyFilter({ type: "all" })}
                 className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs transition-all shadow-sm cursor-pointer"
               >
-                ดูเพลงทั้งหมด
+                {roundFailed ? "ลองอีกครั้ง" : "ดูเพลงทั้งหมด"}
               </button>
             </div>
           ) : (
@@ -1078,7 +1125,7 @@ function SoloPlayContent() {
                 </h3>
                 <p className="text-xs lg:text-sm text-stone-500 dark:text-stone-400">
                   {sliceType === "progressive"
-                    ? "ฟังเสียงตัวอย่างสั้นๆ เริ่มต้นที่ 0.1 วินาที ยิ่งฟังน้อย ยิ่งได้คะแนนเยอะ!"
+                    ? "ฟังเสียงตัวอย่างสั้นๆ เริ่มต้นที่ 1 วินาที ยิ่งฟังน้อย ยิ่งได้คะแนนเยอะ!"
                     : "เลือกระยะเวลาที่ต้องการฟัง แล้วกดปุ่มเพื่อฟังเสียงสั้นๆ"}
                 </p>
               </div>
@@ -1094,7 +1141,7 @@ function SoloPlayContent() {
                       : "text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white"
                   }`}
                 >
-                  <span>⚡ ไต่ระดับ (0.1s - 4.0s)</span>
+                  <span>⚡ ไต่ระดับ (1s - 5s)</span>
                 </button>
                 <button
                   type="button"
@@ -1233,7 +1280,7 @@ function SoloPlayContent() {
                       </button>
                     ) : (
                       <div className="px-4 py-1.5 rounded-xl bg-stone-100 dark:bg-stone-800/50 text-stone-400 dark:text-stone-500 text-xs font-medium">
-                        ความยาวสูงสุดแล้ว (4.0s)
+                        ความยาวสูงสุดแล้ว (5s)
                       </div>
                     )}
                   </div>
@@ -1306,32 +1353,6 @@ function SoloPlayContent() {
                 <p className="text-xs lg:text-sm text-stone-500 dark:text-stone-400">
                   เสียงหุ่นยนต์จะอ่านเนื้อเพลงภาษาไทยแบบเรียบนิ่ง ไร้อารมณ์ ไร้เมโลดี้
                 </p>
-              </div>
-
-              {/* Lyrics Type Switch: Chorus vs Intro */}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setLyricsType("chorus")}
-                  className={`min-h-[44px] lg:min-h-[48px] px-4 lg:px-5 py-2 lg:py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all cursor-pointer flex items-center justify-center touch-manipulation ${
-                    lyricsType === "chorus" || !lyricsType
-                      ? "bg-amber-500 text-stone-950 shadow-sm"
-                      : "bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-400 hover:border-stone-300 dark:hover:border-stone-700"
-                  }`}
-                >
-                  🎵 ท่อนฮุก (Chorus)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLyricsType("intro")}
-                  className={`min-h-[44px] lg:min-h-[48px] px-4 lg:px-5 py-2 lg:py-2.5 rounded-xl text-xs lg:text-sm font-semibold transition-all cursor-pointer flex items-center justify-center touch-manipulation ${
-                    lyricsType === "intro"
-                      ? "bg-amber-500 text-stone-950 shadow-sm"
-                      : "bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-400 hover:border-stone-300 dark:hover:border-stone-700"
-                  }`}
-                >
-                  🎼 ท่อนเปิด (Intro)
-                </button>
               </div>
 
               {/* Voice Gender Switcher */}
@@ -1723,7 +1744,7 @@ function SoloPlayContent() {
         onClose={() => setIsSongSourceModalOpen(false)}
         currentFilter={selectedFilter}
         playlists={availablePlaylists}
-        modeConfig={{ gameMode, lyricsType }}
+        modeConfig={{ gameMode, lyricsType, buzzerPlayRegion }}
         onSelectFilter={handleApplyFilter}
       />
     </div>

@@ -1,6 +1,8 @@
 "use client";
+import HookTimeInput, { formatHookTime } from "@/components/admin/hook-time-input";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   Music,
@@ -8,8 +10,6 @@ import {
   Sparkles,
   Download,
   Trash2,
-  Play,
-  Pause,
   CheckCircle2,
   CheckCircle,
   AlertCircle,
@@ -26,7 +26,6 @@ import {
   Layers,
   Disc3,
   Check,
-  Pencil,
 } from "lucide-react";
 import { Genre, Song } from "@/types";
 import {
@@ -35,6 +34,7 @@ import {
   BatchExtractedSongItem,
 } from "@/lib/ai-extractor";
 import SongEditModal from "@/components/admin/song-edit-modal";
+import styles from "./editor.module.css";
 import AudioReview from "@/components/admin/audio-review";
 
 const REVIEW_PAGE_SIZE = 100;
@@ -108,42 +108,34 @@ export default function AdminPage() {
   // Library State
   const [songs, setSongs] = useState<Song[]>([]);
   const [isLoadingSongs, setIsLoadingSongs] = useState(false);
-  const [librarySearch, setLibrarySearch] = useState("");
-  const [reviewMode, setReviewMode] = useState(false);
-  const [reviewSongs, setReviewSongs] = useState<Song[] | null>(null);
   const [reviewLoadFailed, setReviewLoadFailed] = useState(false);
-  const [reviewLoadAttempt, setReviewLoadAttempt] = useState(0);
-  const [playingSongId, setPlayingSongId] = useState<string | null>(null);
-  const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(null);
   const [editingSong, setEditingSong] = useState<Song | null>(null);
+  const [editorHost, setEditorHost] = useState<HTMLDivElement | null>(null);
+  const [inlineSlot, setInlineSlot] = useState<HTMLDivElement | null>(null);
+  const sidebar = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (activeTab !== "library" || !reviewMode) return;
+    setEditorHost(document.createElement("div"));
+  }, []);
 
-    const controller = new AbortController();
-    const loadReviewSongs = async () => {
-      const songsById = new Map<string, Song>();
-      for (let offset = 0; ; offset += REVIEW_PAGE_SIZE) {
-        const response = await fetch(
-          `/api/admin/songs?limit=${REVIEW_PAGE_SIZE}&offset=${offset}`,
-          { signal: controller.signal, cache: "no-store" },
-        );
-        const data = await response.json();
-        if (!response.ok || !data.success || !Array.isArray(data.songs)) {
-          throw new Error("Could not load the song catalog");
-        }
-        const page: Song[] = data.songs;
-        for (const song of page) songsById.set(song.id, song);
-        if (page.length < REVIEW_PAGE_SIZE) break;
-      }
-      if (!controller.signal.aborted) setReviewSongs([...songsById.values()]);
+  // Move the same form on resize so unsaved edits survive the layout change.
+  useLayoutEffect(() => {
+    if (!editingSong || !editorHost) return;
+    const narrow = window.matchMedia("(width < 1024px)");
+    const host = editorHost;
+    function placeEditor(event?: MediaQueryListEvent) {
+      const target = narrow.matches && inlineSlot ? inlineSlot : sidebar.current;
+      target?.appendChild(host);
+      if (event?.matches) inlineSlot?.scrollIntoView({ block: "start" });
+    }
+    placeEditor();
+    narrow.addEventListener("change", placeEditor);
+    return () => {
+      narrow.removeEventListener("change", placeEditor);
+      host.remove();
     };
-
-    void loadReviewSongs().catch(() => {
-      if (!controller.signal.aborted) setReviewLoadFailed(true);
-    });
-    return () => controller.abort();
-  }, [activeTab, reviewMode, reviewLoadAttempt]);
+  }, [editingSong, editorHost, inlineSlot]);
+  const catalogRequest = useRef<AbortController | null>(null);
 
   // Room Cleanup State
   const [isCleaningRooms, setIsCleaningRooms] = useState(false);
@@ -188,6 +180,7 @@ export default function AdminPage() {
     fetchGenres();
     fetchSongs();
     fetchAudioAudit();
+    return () => catalogRequest.current?.abort();
   }, []);
 
   const fetchGenres = async () => {
@@ -204,16 +197,33 @@ export default function AdminPage() {
 
   const fetchSongs = async () => {
     setIsLoadingSongs(true);
+    setReviewLoadFailed(false);
+    catalogRequest.current?.abort();
+    const controller = new AbortController();
+    catalogRequest.current = controller;
     try {
-      const res = await fetch("/api/admin/songs");
-      const data = await res.json();
-      if (data.success && data.songs) {
-        setSongs(data.songs);
+      const songsById = new Map<string, Song>();
+      for (let offset = 0; ; offset += REVIEW_PAGE_SIZE) {
+        const response = await fetch(
+          `/api/admin/songs?limit=${REVIEW_PAGE_SIZE}&offset=${offset}`,
+          { signal: controller.signal, cache: "no-store" },
+        );
+        const data = await response.json();
+        if (!response.ok || !data.success || !Array.isArray(data.songs)) {
+          throw new Error("Could not load the song catalog");
+        }
+        const page: Song[] = data.songs;
+        for (const song of page) songsById.set(song.id, song);
+        if (page.length < REVIEW_PAGE_SIZE) break;
       }
-    } catch (e) {
-      console.error("Failed to load songs:", e);
+      if (!controller.signal.aborted) setSongs([...songsById.values()]);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        console.error("Failed to load songs:", error);
+        setReviewLoadFailed(true);
+      }
     } finally {
-      setIsLoadingSongs(false);
+      if (!controller.signal.aborted) setIsLoadingSongs(false);
     }
   };
 
@@ -377,6 +387,7 @@ export default function AdminPage() {
     setImportStatusMessage(null);
     try {
       const payload = {
+        apiKey: customApiKey || undefined,
         youtubeUrlOrQuery: searchQuery.trim(),
         metadata: {
           ...extractedData,
@@ -417,6 +428,7 @@ export default function AdminPage() {
       const data = await res.json();
       if (data.success) {
         setSongs((prev) => prev.filter((s) => s.id !== id));
+        setEditingSong((current) => current?.id === id ? null : current);
       } else {
         alert(data.error || "ไม่สามารถลบเพลงได้");
       }
@@ -425,27 +437,6 @@ export default function AdminPage() {
     }
   };
 
-  // Audio preview playback
-  const togglePlayAudio = (songId: string, audioUrl: string) => {
-    if (playingSongId === songId) {
-      audioElement?.pause();
-      setPlayingSongId(null);
-    } else {
-      audioElement?.pause();
-      const audio = new Audio(audioUrl);
-      audio.onended = () => setPlayingSongId(null);
-      audio.play().catch(() => alert("ไม่สามารถเล่นไฟล์เสียงได้"));
-      setAudioElement(audio);
-      setPlayingSongId(songId);
-    }
-  };
-
-  const filteredSongs = songs.filter(
-    (s) =>
-      s.title.toLowerCase().includes(librarySearch.toLowerCase()) ||
-      s.artist.toLowerCase().includes(librarySearch.toLowerCase()) ||
-      s.era?.toLowerCase().includes(librarySearch.toLowerCase())
-  );
 
   // Batch Extraction Handlers
   const handleExtractBatch = async () => {
@@ -543,6 +534,7 @@ export default function AdminPage() {
 
       try {
         const payload = {
+          apiKey: customApiKey || undefined,
           youtubeUrlOrQuery: track.youtubeSearchQuery || `${track.title} ${track.artist}`,
           metadata: {
             ...track,
@@ -635,7 +627,7 @@ export default function AdminPage() {
             }`}
           >
             <Music className="w-3.5 h-3.5" />
-            <span>คลังเพลง ({songs.length})</span>
+            <span>คลังเพลงและตรวจไฟล์เสียง ({songs.length})</span>
           </button>
           <button
             onClick={() => setActiveTab("settings")}
@@ -650,7 +642,10 @@ export default function AdminPage() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-8">
+      <div className={editingSong
+        ? `${styles.workspace} w-full max-w-[100rem] mx-auto items-start gap-5 p-4 xl:p-6`
+        : "flex-1 max-w-5xl w-full mx-auto p-4 sm:p-8"}>
+      <main className="min-w-0">
         {/* Status Notification */}
         {importStatusMessage && (
           <div
@@ -907,7 +902,7 @@ export default function AdminPage() {
                   <div className="flex items-center justify-between mb-2">
                     <label className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
                       <Volume2 className="w-4 h-4" />
-                      <span>ตำแหน่งท่อนฮุก (Hook Range ในหน่วยวินาที)</span>
+                      <span>ตำแหน่งท่อนฮุก (นาที:วินาที)</span>
                     </label>
                     <span className="text-[11px] text-stone-500 dark:text-stone-400 font-mono">
                       {extractedData.hookEndSec && extractedData.hookEndSec > (extractedData.hookStartSec || 0)
@@ -917,30 +912,22 @@ export default function AdminPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <span className="text-[11px] text-stone-500 dark:text-stone-400">เริ่มต้นที่วินาที:</span>
-                      <input
-                        type="number"
-                        step="0.5"
-                        value={
-                          extractedData.hookStartSec && extractedData.hookStartSec > 0
-                            ? extractedData.hookStartSec
-                            : (extractedData.hookStartSec === 0 && extractedData.songFound && (extractedData.hookEndSec || 0) > 0 ? 0 : "")
-                        }
-                        placeholder="0"
-                        onChange={(e) =>
-                          setExtractedData({ ...extractedData, hookStartSec: Number(e.target.value) || 0 })
-                        }
+                      <span className="text-[11px] text-stone-500 dark:text-stone-400">เริ่มท่อนฮุก (นาที:วินาที)</span>
+                      <HookTimeInput
+                        label="เริ่มท่อนฮุก (นาที:วินาที)"
+                        placeholder="1:25"
+                        value={extractedData.hookStartSec}
+                        onChange={(seconds) => setExtractedData({ ...extractedData, hookStartSec: seconds ?? 0 })}
                         className="w-full min-h-[44px] bg-white dark:bg-stone-950 border border-stone-300 dark:border-stone-800 rounded-xl px-3 py-2 text-base sm:text-sm text-stone-900 dark:text-stone-100 font-mono mt-1"
                       />
                     </div>
                     <div>
-                      <span className="text-[11px] text-stone-500 dark:text-stone-400">สิ้นสุดที่วินาที:</span>
-                      <input
-                        type="number"
-                        step="0.5"
-                        value={extractedData.hookEndSec && extractedData.hookEndSec > 0 ? extractedData.hookEndSec : ""}
-                        placeholder="เช่น 30"
-                        onChange={(e) => setExtractedData({ ...extractedData, hookEndSec: Number(e.target.value) || 0 })}
+                      <span className="text-[11px] text-stone-500 dark:text-stone-400">จบท่อนฮุก (นาที:วินาที)</span>
+                      <HookTimeInput
+                        label="จบท่อนฮุก (นาที:วินาที)"
+                        placeholder="1:55"
+                        value={extractedData.hookEndSec}
+                        onChange={(seconds) => setExtractedData({ ...extractedData, hookEndSec: seconds ?? 0 })}
                         className="w-full min-h-[44px] bg-white dark:bg-stone-950 border border-stone-300 dark:border-stone-800 rounded-xl px-3 py-2 text-base sm:text-sm text-stone-900 dark:text-stone-100 font-mono mt-1"
                       />
                     </div>
@@ -1038,7 +1025,7 @@ export default function AdminPage() {
                   <button
                     type="button"
                     onClick={handleImport}
-                    disabled={isImporting}
+                    disabled={isImporting || Number.isNaN(extractedData.hookStartSec) || Number.isNaN(extractedData.hookEndSec)}
                     className="min-h-[44px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm px-6 py-3 rounded-2xl flex items-center gap-2 shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:opacity-50"
                   >
                     {isImporting ? (
@@ -1312,7 +1299,7 @@ export default function AdminPage() {
                                 </span>
                               </td>
                               <td className="py-3 px-3 text-stone-500 dark:text-stone-400 font-mono text-[11px]">
-                                {track.hookStartSec}s - {track.hookEndSec}s
+                                {formatHookTime(track.hookStartSec)} - {formatHookTime(track.hookEndSec)}
                               </td>
                               <td className="py-3 px-3 text-right">
                                 {track.isDuplicate ? (
@@ -1375,60 +1362,8 @@ export default function AdminPage() {
 
         {/* TAB 2: Song Library */}
         {activeTab === "library" && (
-          <div className="mb-4 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              aria-pressed={reviewMode}
-              onClick={() => {
-                audioElement?.pause();
-                setPlayingSongId(null);
-                setReviewLoadFailed(false);
-                setReviewSongs(null);
-                setReviewMode(!reviewMode);
-              }}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-500 px-4 text-sm font-bold text-stone-950 hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
-            >
-              {reviewMode ? <ArrowLeft className="size-4" /> : <Volume2 className="size-4" />}
-              {reviewMode ? "กลับคลังเพลง" : "ตรวจไฟล์เสียง"}
-            </button>
-          </div>
-        )}
-        {activeTab === "library" && reviewMode && (
-          reviewLoadFailed ? (
-            <div role="alert" className="rounded-xl border border-rose-300 p-4 text-sm dark:border-rose-900">
-              โหลดคลังเพลงสำหรับตรวจไฟล์เสียงไม่สำเร็จ
-              <button
-                type="button"
-                className="ms-3 min-h-[44px] font-semibold underline underline-offset-4"
-                onClick={() => {
-                  setReviewLoadFailed(false);
-                  setReviewLoadAttempt((attempt) => attempt + 1);
-                }}
-              >
-                ลองอีกครั้ง
-              </button>
-            </div>
-          ) : reviewSongs ? (
-            <AudioReview songs={reviewSongs} />
-          ) : (
-            <p role="status" className="py-12 text-center text-sm text-stone-500 dark:text-stone-400">
-              กำลังโหลดเพลงทั้งคลัง…
-            </p>
-          )
-        )}
-        {activeTab === "library" && !reviewMode && (
           <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="ค้นหาชื่อเพลง, ศิลปิน, ยุค..."
-                  value={librarySearch}
-                  onChange={(e) => setLibrarySearch(e.target.value)}
-                  className="w-full min-h-[44px] bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-800 rounded-xl pl-9 pr-4 py-2 text-base sm:text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-amber-500"
-                />
-              </div>
+            <div className="flex justify-end">
 
               <button
                 onClick={() => {
@@ -1546,128 +1481,34 @@ export default function AdminPage() {
               )}
             </div>
 
-            {/* Song Cards List */}
-            {isLoadingSongs ? (
-              <div className="text-center py-16 text-stone-500 dark:text-stone-400">
-                <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-amber-500" />
-                <p className="text-xs">กำลังโหลดคลังเพลง...</p>
-              </div>
-            ) : filteredSongs.length === 0 ? (
-              <div className="text-center py-16 bg-stone-50/50 dark:bg-stone-900/40 border border-dashed border-stone-300 dark:border-stone-800 rounded-3xl p-8">
-                <Music className="w-10 h-10 text-stone-400 dark:text-stone-600 mx-auto mb-3" />
-                <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 mb-1">ยังไม่มีเพลงในคลัง</h3>
-                <p className="text-xs text-stone-500 dark:text-stone-400 max-w-sm mx-auto mb-4">
-                  เริ่มต้นเพิ่มเพลงใหม่โดยใช้ AI ค้นหาจาก YouTube หรือชื่อเพลงในแท็บ "เพิ่มเพลงด้วย AI"
-                </p>
-                <button
-                  onClick={() => setActiveTab("import")}
-                  className="min-h-[44px] bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold px-4 py-2 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>ไปที่หน้าเพิ่มเพลง</span>
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-3">
-                {filteredSongs.map((song) => (
-                  <div
-                    key={song.id}
-                    className="bg-white dark:bg-stone-900/80 border border-stone-200 dark:border-stone-800/80 hover:border-stone-300 dark:hover:border-stone-700 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-colors shadow-sm"
-                  >
-                    <div className="flex items-center gap-3">
-                      {/* Audio Play/Pause Button */}
-                      <button
-                        onClick={() => togglePlayAudio(song.id, song.audioUrl)}
-                        className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-                          playingSongId === song.id
-                            ? "bg-amber-500 text-stone-950 shadow-md shadow-amber-500/30"
-                            : "bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200"
-                        }`}
-                      >
-                        {playingSongId === song.id ? (
-                          <Pause className="w-4 h-4" />
-                        ) : (
-                          <Play className="w-4 h-4 ml-0.5" />
-                        )}
-                      </button>
-
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-sm font-bold text-stone-900 dark:text-stone-100">{song.title}</h4>
-                          {song.era && (
-                            <span className="text-[10px] bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 px-1.5 py-0.5 rounded font-mono">
-                              {song.era}
-                            </span>
-                          )}
-                          {song.genre && (
-                            <span className="text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 px-1.5 py-0.5 rounded">
-                              {song.genre.nameTh}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-stone-500 dark:text-stone-400">
-                          {song.artist} {song.releaseYear ? `• ${song.releaseYear}` : ""}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
-                      {/* Audio status pill or individual fetch button */}
-                      {audioAuditMap[song.id] ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-1 rounded-lg">
-                          <CheckCircle className="w-3 h-3" />
-                          <span>มีไฟล์เสียงแล้ว</span>
-                        </span>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-1 rounded-lg">
-                            <AlertCircle className="w-3 h-3" />
-                            <span>ขาดไฟล์เสียง</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleSyncSingleSong(song.id, song.title)}
-                            disabled={syncingSongId === song.id || isQueueRunning}
-                            className="min-h-[36px] px-2.5 py-1 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
-                            title="ค้นหาจาก YouTube และดาวน์โหลดเข้าคลังทันที"
-                          >
-                            {syncingSongId === song.id ? (
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                            ) : (
-                              <Zap className="w-3 h-3 fill-current" />
-                            )}
-                            <span>{syncingSongId === song.id ? "กำลังโหลด..." : "โหลดเสียง"}</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {song.hookStartSec !== undefined && song.hookEndSec !== undefined && (
-                        <span className="text-[11px] font-mono text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-1 rounded-lg">
-                          ฮุก: {song.hookStartSec}s - {song.hookEndSec}s
-                        </span>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => setEditingSong(song)}
-                        className="min-h-[36px] px-2.5 py-1 text-xs font-semibold rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm"
-                        title="แก้ไขข้อมูลเพลง"
-                      >
-                        <Pencil className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
-                        <span>แก้ไข</span>
-                      </button>
-
-                      <button
-                        onClick={() => handleDeleteSong(song.id, song.title)}
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 p-2 rounded-lg hover:bg-rose-500/10 transition-colors cursor-pointer"
-                        title="ลบเพลง"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+            {reviewLoadFailed && <p role="alert">โหลดคลังเพลงไม่สำเร็จ <button className="underline" onClick={fetchSongs}>ลองอีกครั้ง</button></p>}
+            {isLoadingSongs && <p role="status">กำลังโหลดคลังเพลง…</p>}
+            {!isLoadingSongs && !reviewLoadFailed && !songs.length && <p>ยังไม่มีเพลงในคลัง</p>}
+            {songs.length > 0 && (
+              <AudioReview
+                onReviewSaved={fetchSongs}
+                songs={songs}
+                editing={Boolean(editingSong)}
+                onHookSaved={(updated) => {
+                  setSongs((prev) => prev.map((song) => song.id === updated.id ? updated : song));
+                  setEditingSong((current) => current?.id === updated.id ? {
+                    ...current,
+                    hookStartSec: updated.hookStartSec,
+                    hookEndSec: updated.hookEndSec,
+                  } : current);
+                }}
+                editorSlot={<div ref={setInlineSlot} className={styles.inlineEditor} />}
+                onEdit={(song) => {
+                  setEditingSong(song);
+                  if (window.matchMedia("(width < 1024px)").matches) {
+                    requestAnimationFrame(() => inlineSlot?.scrollIntoView({ block: "start" }));
+                  }
+                }}
+                onDelete={(song) => handleDeleteSong(song.id, song.title)}
+                hasAudio={audioAuditMap}
+                onSync={(song) => handleSyncSingleSong(song.id, song.title)}
+                busy={isQueueRunning || !!syncingSongId || isAuditing}
+              />
             )}
           </div>
         )}
@@ -1781,6 +1622,24 @@ export default function AdminPage() {
           </div>
         )}
       </main>
+      {editingSong && <div ref={sidebar} className={styles.sidebar} />}
+      {editingSong && editorHost && createPortal(
+        <SongEditModal
+          key={editingSong.id}
+          isOpen={Boolean(editingSong)}
+          song={editingSong}
+          genres={genres}
+          apiKey={customApiKey || undefined}
+          onClose={() => setEditingSong(null)}
+          onSaved={(updatedSong) => {
+            setSongs((prev) =>
+              prev.map((s) => (s.id === updatedSong.id ? updatedSong : s))
+            );
+          }}
+        />,
+        editorHost
+      )}
+      </div>
 
       {/* Quick Paste & Split Full Lyrics Modal */}
       {isSplitLyricsModalOpen && (
@@ -1829,22 +1688,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* Song Edit Modal */}
-      {editingSong && (
-        <SongEditModal
-          isOpen={Boolean(editingSong)}
-          song={editingSong}
-          genres={genres}
-          apiKey={customApiKey || undefined}
-          onClose={() => setEditingSong(null)}
-          onSaved={(updatedSong) => {
-            setSongs((prev) =>
-              prev.map((s) => (s.id === updatedSong.id ? updatedSong : s))
-            );
-            setEditingSong(null);
-          }}
-        />
-      )}
+
     </div>
   );
 }

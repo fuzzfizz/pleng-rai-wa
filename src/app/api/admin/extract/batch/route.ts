@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractBatchDiscography } from "@/lib/ai-extractor";
 import { getSongs } from "@/lib/services/song-service";
+import { filterThaiSongs, songRestriction } from "@/lib/thai-song";
 
 function normalizeString(str: string): string {
   return (str || "").toLowerCase().replace(/[\s\-_–()[\].'"]/g, "");
@@ -25,6 +26,8 @@ export async function POST(req: NextRequest) {
 
     // 1. Extract discography via Gemini AI or heuristic fallback
     const result = await extractBatchDiscography(prompt.trim(), apiKey);
+    result.songs = await filterThaiSongs(result.songs, apiKey || undefined);
+    if (!result.songs.length) return NextResponse.json({ error: songRestriction }, { status: 422 });
 
     // 2. Query existing songs from Supabase database to detect duplicates
     let existingSongs: any[] = [];

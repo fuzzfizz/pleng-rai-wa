@@ -1,3 +1,4 @@
+import { pausedResponse } from "@/lib/room-pause";
 // ==========================================
 // เพลงไรวะ (Pleng-Rai-Wa) - Next Round API Route
 // Host-only round progression, song picker, slice URL generator & anti-cheat
@@ -11,7 +12,7 @@ import { RealtimeBroadcastService } from "@/lib/services/realtime-broadcast";
 import { RedisService } from "@/lib/services/redis-service";
 import { isValidRoomCode } from "@/lib/room-code";
 import { translateThaiToEnglishLiteral } from "@/lib/translate";
-import { calculateSliceStart, PROGRESSIVE_SLICE_STEPS } from "@/lib/audio-slice-utils";
+import { calculateSliceStart, MAX_PROGRESSIVE_DURATION, PROGRESSIVE_SLICE_STEPS } from "@/lib/audio-slice-utils";
 import { cleanLyricsForGame } from "@/lib/lyrics-cleaner";
 import { DEMO_SONGS } from "@/lib/constants/demo-songs";
 import { getModeEligibilityConfig, isSongEligibleForMode } from "@/lib/song-eligibility";
@@ -33,6 +34,7 @@ export async function POST(
 
     const cleanCode = code.trim().toUpperCase();
     const room = await RoomService.getRoomByCode(cleanCode);
+    if (room?.settings?.round_state?.pausedAt) return pausedResponse();
 
     if (!room) {
       return NextResponse.json(
@@ -265,7 +267,7 @@ export async function POST(
 
     // If total database is empty (or returned 0 songs) and we haven't played songs yet,
     // check if system can fall back to DEMO_SONGS (only when no specific filter/playlist was selected)
-    if (!song && playedSongIds.length === 0 && !hasActiveFilter) {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL && !song && playedSongIds.length === 0 && !hasActiveFilter) {
       const demoCandidate = DEMO_SONGS.find(
         (s) => !playedSongIds.includes(s.id) && isSongEligibleForMode(s, modeConfig)
       );
@@ -315,7 +317,7 @@ export async function POST(
 
     // Guard against ineligible songs (e.g. mocked/legacy return missing required mode content)
     if (!isSongEligibleForMode(song, modeConfig)) {
-      const demoEligible = !hasActiveFilter
+      const demoEligible = !process.env.NEXT_PUBLIC_SUPABASE_URL && !hasActiveFilter
         ? DEMO_SONGS.find(
             (s) => !playedSongIds.includes(s.id) && isSongEligibleForMode(s, modeConfig)
           )
@@ -375,14 +377,15 @@ export async function POST(
       }
       durationSec = typeof song.durationSec === "number" && song.durationSec > 0 ? song.durationSec : 300;
     } else if (settings.gameMode === "audio-slice") {
-      if (settings.sliceType === "progressive" || !settings.sliceType) {
+      const progressive = settings.sliceType === "progressive" || !settings.sliceType;
+      if (progressive) {
         durationSec = PROGRESSIVE_SLICE_STEPS[0].durationSec;
       } else {
         durationSec = settings.sliceDurationSec || 2.0;
       }
       startSec = calculateSliceStart(
         song,
-        durationSec,
+        progressive ? MAX_PROGRESSIVE_DURATION : durationSec,
         Math.random,
         settings.sliceRandomRegion || "hook"
       );

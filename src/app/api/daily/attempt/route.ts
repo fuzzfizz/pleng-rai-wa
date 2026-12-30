@@ -7,7 +7,6 @@ import { NextResponse } from "next/server";
 import { DailyChallengeService } from "@/lib/services/daily-challenge-service";
 import { checkAnswer } from "@/lib/answer-checker";
 import { calculatePointsForSliceStep } from "@/lib/audio-slice-utils";
-import type { DailyAttempt } from "@/types";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +32,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const { date, guessTitle, step = 1, isSurrender = false, previousGuesses } = body;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    }
+    const { date, guessTitle, step = 1, isSurrender = false, skip = false } = body;
+    const guess = typeof guessTitle === "string" ? guessTitle.trim() : "";
+    if (!Number.isInteger(step) || step < 1 || step > 5 ||
+        typeof isSurrender !== "boolean" || typeof skip !== "boolean" ||
+        Number(isSurrender) + Number(skip) + Number(Boolean(guess)) !== 1 || guess.length > 300) {
+      return NextResponse.json({ error: "Invalid daily action." }, { status: 400 });
+    }
 
     // 3. Validate date parameter
     if (!date || typeof date !== "string" || !DailyChallengeService.isValidDateString(date)) {
@@ -59,167 +67,56 @@ export async function POST(request: Request) {
       );
     }
 
-    // 5. Check if user already completed this date
-    const existingAttempt = await DailyChallengeService.getUserDailyAttempt(user.id, date);
-    if (existingAttempt) {
-      const userStats = await DailyChallengeService.getUserDailyStats(user.id);
-      const allAttempts = await DailyChallengeService.getAllUserAttempts(user.id);
-      return NextResponse.json({
-        success: true,
-        isCorrect: existingAttempt.isCorrect,
-        matchedAs: existingAttempt.isCorrect ? dailySong.title : "",
-        scoreDelta: existingAttempt.score,
-        isCompleted: true,
-        revealedSong: {
-          id: dailySong.id,
-          title: dailySong.title,
-          artist: dailySong.artist,
-          album: dailySong.album || null,
-          audioUrl: dailySong.audioUrl,
-          releaseYear: dailySong.releaseYear || null,
-          hookStartSec: dailySong.hookStartSec || 0,
-        },
-        userAttempt: existingAttempt,
-        userStats,
-        allAttempts,
-      });
-    }
-
-    const currentStep = typeof step === "number" && !isNaN(step) ? Math.max(1, Math.min(5, Math.round(step))) : 1;
-    const trimmedGuess = typeof guessTitle === "string" ? guessTitle.trim() : "";
-
-    // Accumulate guesses
-    const prior = Array.isArray(previousGuesses) ? previousGuesses.filter((g: any) => typeof g === "string") : [];
-    const updatedGuesses = trimmedGuess && !prior.includes(trimmedGuess) ? [...prior, trimmedGuess] : prior;
-
-    // 6. Handle Surrender
-    if (isSurrender) {
-      const attempt: DailyAttempt = {
+    const existing = await DailyChallengeService.getUserDailyAttempt(user.id, date);
+    let attempt = existing;
+    if (!existing?.completedAt) {
+      const currentStep = existing?.step ?? 1;
+      if (step !== currentStep) {
+        return NextResponse.json({ error: "รอบนี้เปลี่ยนไปแล้ว กรุณาโหลดใหม่" }, { status: 409 });
+      }
+      if (skip && currentStep === 5) {
+        return NextResponse.json({ error: "เล่นถึงขั้นสุดท้ายแล้ว" }, { status: 400 });
+      }
+      const isCorrect = Boolean(guess && checkAnswer(guess, {
+        title: dailySong.title,
+        aliases: dailySong.aliases || [],
+      }).isCorrect);
+      const complete = isSurrender || isCorrect || currentStep === 5;
+      const guesses = [...(existing?.guesses ?? [])];
+      if (!isSurrender) guesses.push(skip ? `ข้าม (สเต็ป ${currentStep})` : guess);
+      attempt = {
         userId: user.id,
         date,
-        isCorrect: false,
-        step: currentStep,
-        score: 0,
-        guesses: updatedGuesses,
-        completedAt: new Date().toISOString(),
+        isCorrect,
+        step: complete ? currentStep : currentStep + 1,
+        score: isCorrect ? calculatePointsForSliceStep(currentStep) : 0,
+        guesses,
+        completedAt: complete ? new Date().toISOString() : "",
       };
-
-      await DailyChallengeService.saveUserDailyAttempt(user.id, attempt);
-      const userStats = await DailyChallengeService.getUserDailyStats(user.id);
-      const allAttempts = await DailyChallengeService.getAllUserAttempts(user.id);
-
-      return NextResponse.json({
-        success: true,
-        isCorrect: false,
-        matchedAs: "",
-        scoreDelta: 0,
-        isCompleted: true,
-        revealedSong: {
-          id: dailySong.id,
-          title: dailySong.title,
-          artist: dailySong.artist,
-          album: dailySong.album || null,
-          audioUrl: dailySong.audioUrl,
-          releaseYear: dailySong.releaseYear || null,
-          hookStartSec: dailySong.hookStartSec || 0,
-        },
-        userAttempt: attempt,
-        userStats,
-        allAttempts,
-      });
+      if (!await DailyChallengeService.saveDailyTurn(attempt, currentStep)) {
+        return NextResponse.json({ error: "รอบนี้เปลี่ยนไปแล้ว กรุณาโหลดใหม่" }, { status: 409 });
+      }
     }
-
-    // 7. Evaluate guess against song title and aliases
-    const checkResult = checkAnswer(trimmedGuess, {
-      title: dailySong.title,
-      aliases: dailySong.aliases || [],
-    });
-
-    if (checkResult.isCorrect) {
-      const scoreDelta = calculatePointsForSliceStep(currentStep);
-      const attempt: DailyAttempt = {
-        userId: user.id,
-        date,
-        isCorrect: true,
-        step: currentStep,
-        score: scoreDelta,
-        guesses: updatedGuesses,
-        completedAt: new Date().toISOString(),
-      };
-
-      await DailyChallengeService.saveUserDailyAttempt(user.id, attempt);
-      const userStats = await DailyChallengeService.getUserDailyStats(user.id);
-      const allAttempts = await DailyChallengeService.getAllUserAttempts(user.id);
-
-      return NextResponse.json({
-        success: true,
-        isCorrect: true,
-        matchedAs: checkResult.matchedAs,
-        scoreDelta,
-        isCompleted: true,
-        revealedSong: {
-          id: dailySong.id,
-          title: dailySong.title,
-          artist: dailySong.artist,
-          album: dailySong.album || null,
-          audioUrl: dailySong.audioUrl,
-          releaseYear: dailySong.releaseYear || null,
-          hookStartSec: dailySong.hookStartSec || 0,
-        },
-        userAttempt: attempt,
-        userStats,
-        allAttempts,
-      });
-    }
-
-    // Guess is wrong: check if max step (5) is reached
-    if (currentStep >= 5) {
-      const attempt: DailyAttempt = {
-        userId: user.id,
-        date,
-        isCorrect: false,
-        step: 5,
-        score: 0,
-        guesses: updatedGuesses,
-        completedAt: new Date().toISOString(),
-      };
-
-      await DailyChallengeService.saveUserDailyAttempt(user.id, attempt);
-      const userStats = await DailyChallengeService.getUserDailyStats(user.id);
-      const allAttempts = await DailyChallengeService.getAllUserAttempts(user.id);
-
-      return NextResponse.json({
-        success: true,
-        isCorrect: false,
-        matchedAs: "",
-        scoreDelta: 0,
-        isCompleted: true,
-        revealedSong: {
-          id: dailySong.id,
-          title: dailySong.title,
-          artist: dailySong.artist,
-          album: dailySong.album || null,
-          audioUrl: dailySong.audioUrl,
-          releaseYear: dailySong.releaseYear || null,
-          hookStartSec: dailySong.hookStartSec || 0,
-        },
-        userAttempt: attempt,
-        userStats,
-        allAttempts,
-      });
-    }
-
-    // Guess is wrong and step < 5: Do NOT complete, do NOT reveal song
+    const completed = Boolean(attempt?.completedAt);
     const userStats = await DailyChallengeService.getUserDailyStats(user.id);
     const allAttempts = await DailyChallengeService.getAllUserAttempts(user.id);
     return NextResponse.json({
       success: true,
-      isCorrect: false,
-      matchedAs: "",
-      scoreDelta: 0,
-      isCompleted: false,
-      revealedSong: undefined,
-      userAttempt: null,
+      isCorrect: attempt?.isCorrect ?? false,
+      matchedAs: attempt?.isCorrect ? dailySong.title : "",
+      scoreDelta: attempt?.score ?? 0,
+      isCompleted: completed,
+      revealedSong: completed ? {
+        id: dailySong.id,
+        title: dailySong.title,
+        artist: dailySong.artist,
+        album: dailySong.album || null,
+        audioUrl: dailySong.audioUrl,
+        releaseYear: dailySong.releaseYear || null,
+        hookStartSec: dailySong.hookStartSec || 0,
+      } : undefined,
+      userAttempt: completed ? attempt : null,
+      progress: completed ? null : { step: attempt?.step, guesses: attempt?.guesses },
       userStats,
       allAttempts,
     });

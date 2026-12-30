@@ -18,6 +18,7 @@ export interface AnswerModalProps {
   onSubmitAnswer: (answerText: string) => Promise<void>;
   timeRemainingSec?: number; // default 15 seconds (0 = unlimited)
   buzzDeadline?: string | null;
+  pausedAt?: string | null;
   inputMode?: AnswerInputMode;
   choices?: ChoiceOption[];
   songLibrary?: Song[];
@@ -40,6 +41,7 @@ export function AnswerModal({
   onSubmitAnswer,
   timeRemainingSec = 15,
   buzzDeadline,
+  pausedAt,
   inputMode = "autocomplete",
   choices = [],
   songLibrary = [],
@@ -50,7 +52,8 @@ export function AnswerModal({
   const isUnlimited = !buzzDeadline && timeRemainingSec <= 0;
   const [secondsLeft, setSecondsLeft] = useState(() => {
     if (buzzDeadline) {
-      return Math.max(0, Math.round(((new Date(buzzDeadline).getTime() - Date.now()) / 1000) * 10) / 10);
+      const now = pausedAt ? Date.parse(pausedAt) : Date.now();
+      return Math.max(0, Math.round((Date.parse(buzzDeadline) - now) / 100) / 10);
     }
     return timeRemainingSec;
   });
@@ -81,10 +84,7 @@ export function AnswerModal({
   useEffect(() => {
     if (isOpen) {
       setInputValue("");
-      const initial = buzzDeadline
-        ? Math.max(0, Math.round(((new Date(buzzDeadline).getTime() - Date.now()) / 1000) * 10) / 10)
-        : timeRemainingSec;
-      setSecondsLeft(initial);
+      setSecondsLeft(timeRemainingSec);
       setHighlightedIndex(-1);
       lastTickedSecRef.current = null;
       timeoutTriggeredRef.current = false;
@@ -97,11 +97,15 @@ export function AnswerModal({
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [isOpen, timeRemainingSec, buzzDeadline]);
+  }, [isOpen, timeRemainingSec]);
 
   // Countdown timer interval (ticks down every 100ms) - only if not unlimited
   useEffect(() => {
     if (!isOpen || isUnlimited) return;
+    if (pausedAt) {
+      if (buzzDeadline) setSecondsLeft(Math.max(0, Math.round((Date.parse(buzzDeadline) - Date.parse(pausedAt)) / 100) / 10));
+      return;
+    }
 
     if (buzzDeadline) {
       let interval: ReturnType<typeof setInterval> | null = null;
@@ -171,7 +175,7 @@ export function AnswerModal({
     }, 100);
 
     return () => clearInterval(interval);
-  }, [isOpen, isUnlimited, buzzDeadline]);
+  }, [isOpen, isUnlimited, buzzDeadline, pausedAt]);
 
   // Autocomplete search suggestions
   const suggestions = useMemo(() => {
@@ -189,10 +193,10 @@ export function AnswerModal({
   const handleSubmit = useCallback(
     async (answer: string) => {
       const trimmed = (answer || "").trim();
-      if (!trimmed || isSubmitting || (!isUnlimited && secondsLeft <= 0)) return;
+      if (pausedAt || !trimmed || isSubmitting || (!isUnlimited && secondsLeft <= 0)) return;
       await onSubmitAnswer(trimmed);
     },
-    [isSubmitting, isUnlimited, secondsLeft, onSubmitAnswer]
+    [pausedAt, isSubmitting, isUnlimited, secondsLeft, onSubmitAnswer]
   );
 
   // Form submit event
@@ -231,6 +235,7 @@ export function AnswerModal({
   return (
     <div
       role="dialog"
+      inert={Boolean(pausedAt)}
       aria-modal="true"
       aria-labelledby="answer-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"

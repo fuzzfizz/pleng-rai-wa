@@ -20,7 +20,7 @@ import RoomPage, {
   InvalidRoomCodeCard,
   DEFAULT_CLIENT_ROOM_SETTINGS,
   type RoomPageProps,
-} from "../src/app/room/[code]/page";
+} from "../src/app/room/[code]/room-screen";
 import HomePage from "../src/app/page";
 import { isValidRoomCode, generateRoomCode } from "../src/lib/room-code";
 import { buildRoomJoinUrl } from "../src/components/room/qr-code-modal";

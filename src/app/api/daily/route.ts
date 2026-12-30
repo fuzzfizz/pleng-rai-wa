@@ -42,12 +42,6 @@ export async function GET(request: Request) {
       );
     }
 
-    const sliceStartSec =
-      (dailySong as any).dailySliceStartSec ??
-      DailyChallengeService.getDailySliceStart(dailySong, date);
-
-    const sliceUrl = `/api/audio/slice?id=${dailySong.id}&start=${sliceStartSec}&duration=0.1`;
-
     // 3. Check user authentication
     const user = await DailyChallengeService.getAuthUserFromRequest(request);
 
@@ -61,7 +55,9 @@ export async function GET(request: Request) {
       allAttempts = await DailyChallengeService.getAllUserAttempts(user.id);
     }
 
-    const isCompleted = Boolean(userAttempt);
+    const isCompleted = Boolean(userAttempt?.completedAt);
+    const currentStep = userAttempt?.step ?? 1;
+    const sliceUrl = `/api/daily/slice?date=${date}&step=${currentStep}`;
 
     // 4. Anti-cheat protection:
     // If user has not completed this challenge yet, do NOT reveal title, artist, or full audioUrl!
@@ -71,10 +67,9 @@ export async function GET(request: Request) {
           date,
           durationSteps: PROGRESSIVE_SLICE_STEPS,
           sliceUrl,
-          sliceStartSec,
-          songId: dailySong.id,
           isCompleted: false,
           userAttempt: null,
+          progress: { step: currentStep, guesses: userAttempt?.guesses ?? [] },
           userStats,
           allAttempts,
         },
@@ -91,8 +86,6 @@ export async function GET(request: Request) {
         date,
         durationSteps: PROGRESSIVE_SLICE_STEPS,
         sliceUrl,
-        sliceStartSec,
-        songId: dailySong.id,
         isCompleted: true,
         userAttempt,
         userStats,

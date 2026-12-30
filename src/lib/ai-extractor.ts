@@ -89,8 +89,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2012,
     genreSlug: "country-thai",
     era: "2010s",
-    hookStartSec: 68,
-    hookEndSec: 96,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "แวบเดียวแค่ดู ก็ทำให้รู้ว่าเธอนะโดนหัวใจ\nอยากบอกเหลือเกิน ว่าเธอน่ารักแค่ไหน\nจริตมากไปกลัวมันไม่ดีไม่งาม",
     lyricsChorus: "ท่านกำลังเข้าสู่บริการรับฝาก หัวใจ\nลงทะเบียนฝากไว้ตัวเอากลับไป ใจให้เก็บรักษา\nยอมจำนนเธอแล้ววันนี้แค่แรก เห็นหน้า\nฝากไว้กับฉันนะหัวใจของเธอ แลกเบอร์โทร",
     youtubeSearchQuery: "ขอใจเธอแลกเบอร์โทร หญิงลี ศรีจุมพล",
@@ -102,8 +102,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2004,
     genreSlug: "rock",
     era: "2000s",
-    hookStartSec: 68,
-    hookEndSec: 94,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "แม้ทั้งชีวิตพังทลาย แต่ว่าใจดวงนี้ไม่เคยสลาย",
     lyricsChorus: "มีแค่ใจดวงเดียวดวงนี้ จะทุ่มเทให้ถึงที่สุด จะล้มกี่ครั้งก็ไม่เคยหยุด จะไปให้สุดขอบฟ้า",
     youtubeSearchQuery: "วัดใจ Silly Fools",
@@ -115,8 +115,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2004,
     genreSlug: "rock",
     era: "2000s",
-    hookStartSec: 60,
-    hookEndSec: 85,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "ได้ยินข่าวลือเรื่องเธอมากมาย ได้ยินจนใจฉันแทบสลาย",
     lyricsChorus: "ยิ่งคุยก็ยิ่งลาย ยิ่งนานยิ่งไม่ตาย ยิ่งฟังก็ยิ่งเสียดายน้ำลายที่บ้วนทิ้งลงพื้น",
     youtubeSearchQuery: "น้ำลาย Silly Fools",
@@ -128,8 +128,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2002,
     genreSlug: "rock",
     era: "2000s",
-    hookStartSec: 64,
-    hookEndSec: 88,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "อาจเป็นเพราะฉันไม่มีเหตุผล อาจเป็นเพราะฉันกังวลมากไป",
     lyricsChorus: "ก็คนมันขี้หึง ก็คนมันขี้หวง อยากให้เธอเป็นของฉันคนเดียวได้ไหม",
     youtubeSearchQuery: "ขี้หึง Silly Fools",
@@ -141,8 +141,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2018,
     genreSlug: "pop",
     era: "2010s",
-    hookStartSec: 65,
-    hookEndSec: 90,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "ลืมตาตื่นมาพร้อมหยาดน้ำตา กับความทรงจำที่ยังไม่จาง",
     lyricsChorus: "คงไว้ได้แค่กลิ่นที่ไม่เคยเลือนลา ยังหอมดังวันเก่ายามเมื่อลมพัดมา",
     youtubeSearchQuery: "ซ่อนกลิ่น Palmy",
@@ -154,8 +154,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2004,
     genreSlug: "rock",
     era: "2000s",
-    hookStartSec: 63,
-    hookEndSec: 88,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "ก้อนหินริมทางที่ไร้ราคา เฝ้ามองนางฟ้าที่อยู่บนสวรรค์",
     lyricsChorus: "รู้ว่าเสี่ยงแต่คงต้องขอลอง รู้ว่าเหนื่อยถ้าอยากได้ของสูง ยังไงจะขอลองดูสักที",
     youtubeSearchQuery: "เล่นของสูง Big Ass",
@@ -167,8 +167,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2004,
     genreSlug: "rock",
     era: "2000s",
-    hookStartSec: 62,
-    hookEndSec: 87,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "เจ็บจนเกินจะทนไหว เมื่อเห็นเธอเดินไปกับใคร",
     lyricsChorus: "สองรักฉันรับไม่ไหว เมื่อเธอมีใครอีกคนเข้ามา ถ้าเธอจะรักสองคนข้างหน้า ฉันก็คงไม่ทนต่อไป",
     youtubeSearchQuery: "สองรัก Zeal",
@@ -196,8 +196,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2010,
     genreSlug: "rock",
     era: "2010s",
-    hookStartSec: 108,
-    hookEndSec: 142,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "รอนแรมมาเนิ่นนานเพียงหนึ่งใจ กับทางที่โรยเอาไว้ด้วยขวากหนาม ถูกแหลมคมทิ่มแทง จนมันแทบจะทนไม่ไหว",
     lyricsChorus: "ในค่ำคืนที่ฟ้านั้นไม่มีดาวอยู่ตรงนี้ ฉันยังคงก้าวไป ยังคงมีรักแท้เป็นแสงนำไป ในคืนที่หลงทาง นาทีที่ความฝันนั้นพร้อมเป็นเพื่อนตาย เส้นทางนี้ ฉันยังมีจุดหมาย ตราบใดที่ปลายท้องฟ้ามีแสงรำไร จะไปจนถึงแสงสุดท้าย",
     lyricsFull: `รอนแรมมาเนิ่นนานเพียงหนึ่งใจ
@@ -255,8 +255,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2005,
     genreSlug: "rock",
     era: "2000s",
-    hookStartSec: 66,
-    hookEndSec: 92,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "ชีวิตเริ่มต้นที่คำว่าฝ่าฟัน มุ่งมั่นเพื่อวันที่สวยงาม",
     lyricsChorus: "ตราบใดที่ใจยังคงมีความเชื่อ จะไม่ยอมแพ้ให้กับโชคชะตา จะก้าวต่อไปไม่ยอมหันหลัง",
     youtubeSearchQuery: "ความเชื่อ Bodyslam",
@@ -268,8 +268,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2012,
     genreSlug: "rock",
     era: "2010s",
-    hookStartSec: 62,
-    hookEndSec: 88,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "เมื่อความรักของเราต้องจบลง เมื่อเธอบอกว่าคงไปต่อไม่ไหว",
     lyricsChorus: "ให้ฉันคุกเข่าอ้อนวอนกราบเธอตรงนี้ ยอมทำทุกอย่างเพื่อรั้งเธอไว้คนดี อย่าทิ้งฉันไป",
     youtubeSearchQuery: "คุกเข่า Cocktail",
@@ -281,8 +281,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2020,
     genreSlug: "indie",
     era: "2020s",
-    hookStartSec: 54,
-    hookEndSec: 80,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "ผ่านไปนานเท่าไร ความทรงจำยังคงชัดเจน",
     lyricsChorus: "คิดแต่ไม่ถึง คิดถึงเธอเหลือเกิน แต่ไม่อาจย้อนคืนวันวานกลับมา",
     youtubeSearchQuery: "คิดแต่ไม่ถึง Tilly Birds",
@@ -294,8 +294,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2019,
     genreSlug: "indie",
     era: "2010s",
-    hookStartSec: 52,
-    hookEndSec: 76,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "มองออกไปนอกหน้าต่าง หยดน้ำฝนโปรยปรายลงมา",
     lyricsChorus: "ฝนตกไหม แถวบ้านเธอหนาวไหม เธอจะเหงาหรือเปล่าในคืนที่ฝนพรำ",
     youtubeSearchQuery: "ฝนตกไหม Three Man Down",
@@ -307,8 +307,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2022,
     genreSlug: "rock",
     era: "2020s",
-    hookStartSec: 42,
-    hookEndSec: 66,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "ยืนมองกระจกดูหน้าตัวเอง ทำไมมันดูไม่ค่อยเอาไหน",
     lyricsChorus: "ทรงอย่างแบด แซดอย่างบ่อย เธอไม่อินกับผู้ชายแบดบอย แต่เธอดันไปชอบคนใจร้าย",
     youtubeSearchQuery: "ทรงอย่างแบด Paper Planes",
@@ -320,8 +320,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2004,
     genreSlug: "indie",
     era: "2000s",
-    hookStartSec: 60,
-    hookEndSec: 86,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "สายฝนที่เทลงมา ย้ำเตือนเรื่องราววันเก่า",
     lyricsChorus: "ฝนตกยิ่งนึกถึงทีไร ก็ยิ่งชุ่มฉ่ำอุ่นในหัวใจ แม้ว่าคืนนี้อากาศจะหนาวเหน็บเพียงใด",
     youtubeSearchQuery: "ฤดูที่ฉันเหงา Flure",
@@ -333,8 +333,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 1984,
     genreSlug: "life",
     era: "80s",
-    hookStartSec: 46,
-    hookEndSec: 72,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "บัวลอยเพื่อนรักร่วมสาบาน เคียงคู่ร่วมรบในดงป่า",
     lyricsChorus: "บัวลอย เจ้าเพื่อนยาก ทำไมจากข้าไปเร็วเกิน บัวลอย เจ้าเพื่อนเกลอ",
     youtubeSearchQuery: "บัวลอย คาราบาว",
@@ -346,8 +346,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 1998,
     genreSlug: "rock",
     era: "90s",
-    hookStartSec: 58,
-    hookEndSec: 82,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "เกิดมาไม่เคยเจอใครเหมือนเธอ คนอะไรช่างน่ารักจริงเชียว",
     lyricsChorus: "มอง มองดูเธอช่างเพลินใจ จนฉันต้องเดินซมซานกลับมาหาเธออีกครั้ง",
     youtubeSearchQuery: "ซมซาน Loso",
@@ -359,8 +359,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 1999,
     genreSlug: "rock",
     era: "90s",
-    hookStartSec: 62,
-    hookEndSec: 88,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "หากว่าเธอจะถาม ว่าทำไมฉันถึงยอมเธอ",
     lyricsChorus: "ก็ใจมันสั่งมา ให้รักเธอคนนี้ แม้จะต้องเจ็บปวดสักเพียงไหน ใจก็ยังสั่งมา",
     youtubeSearchQuery: "ใจสั่งมา Loso",
@@ -372,8 +372,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2019,
     genreSlug: "t-pop",
     era: "2010s",
-    hookStartSec: 48,
-    hookEndSec: 72,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "گاهیเวลาที่เธอเหงาใจ เหมือนมีสัญญาณเตือนภัยดังขึ้นมา",
     lyricsChorus: "รักติดไซเรน เปิดไฟฉุกเฉินวิ่งไปหาเธอทันที ไม่ว่าจะอยู่ที่ไหน จะรีบไปกอดเธอไว้",
     youtubeSearchQuery: "รักติดไซเรน PARIS PEARWAH",
@@ -385,8 +385,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2022,
     genreSlug: "country-thai",
     era: "2020s",
-    hookStartSec: 56,
-    hookEndSec: 82,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "กราบหลวงพ่อลงกระหม่อม เป่าคาถามหานิยม",
     lyricsChorus: "เป่าคาถาลงหน้าทอง ให้เธอคลั่งไคล้ใหลหลง ให้รักฉันคนเดียวทั้งใจ",
     youtubeSearchQuery: "นะหน้าทอง โจอี้ ภูวศิษฐ์",
@@ -398,8 +398,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2003,
     genreSlug: "rock",
     era: "2000s",
-    hookStartSec: 64,
-    hookEndSec: 92,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "ตั้งแต่วันที่ฉันได้คุยกับเธอ ตั้งแต่วันที่ฉันได้เจอกับเธอ",
     lyricsChorus: "อย่าปล่อยให้ฉันต้องรอคอยเธออย่างนี้ อย่าปล่อยให้ฉันต้องคิดถึงเธอคนเดียว\nเธอเป็นแฟนฉันแล้ว รู้ตัวบ้างไหม",
     youtubeSearchQuery: "เธอเป็นแฟนฉันแล้ว กะลา",
@@ -418,8 +418,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2013,
     genreSlug: "rock",
     era: "2010s",
-    hookStartSec: 54,
-    hookEndSec: 80,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "รู้ดีเธอน่ะใจร้าย แต่ก็ไม่วายจะยอมรับ\nก็รู้ดีเธอต้องผิดสัญญา แต่ก็รักเธอไม่รู้ทำไม",
     lyricsChorus: "หัวใจดวงนี้ไม่หลาบจำ\nเหมือนโดนซ้ำซ้ำแล้วสะใจ\nหัวใจนี่มันงมงาย\nตักเตือนไม่ยอมฟังกัน",
     lyricsFull: `เพลง: เคลิ้ม
@@ -484,8 +484,8 @@ export const KNOWN_THAI_SONGS: ExtractedSongMetadata[] = [
     releaseYear: 2022,
     genreSlug: "rock",
     era: "2020s",
-    hookStartSec: 42,
-    hookEndSec: 68,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro: "โย้ แอบไปกดไลก์ใน story เธอช่างดูดี luxury girl",
     lyricsChorus: "ทรงอย่างแบด แซดอย่างบ่อย เธอไม่อินกับผู้ชาย bad boy\nทรงอย่างแบด แซดอย่างบ่อย เธอไม่รักฉันก็คงต้องปล่อย",
     youtubeSearchQuery: "ทรงอย่างแบด Paper Planes",
@@ -697,7 +697,7 @@ export async function heuristicExtractSongMetadata(
     genreSlug = "country-thai";
   } else if (/\b(เพื่อชีวิต|คาราบาว|มาลีฮวนน่า)\b/i.test(text)) {
     genreSlug = "life";
-  } else if (/\b(t-pop|tpop|บอยแบนด์|เกิร์ลกรุ๊ป)\b/i.test(text)) {
+  } else if (/\b(?:t-pop|tpop|boy band|girl group)\b|บอยแบนด์|เกิร์ลกรุ๊ป/i.test(text)) {
     genreSlug = "t-pop";
   } else if (era === "90s") {
     genreSlug = "90s";
@@ -779,14 +779,6 @@ const SONG_METADATA_GEMINI_SCHEMA = {
       type: Type.STRING,
       description: "Era string: 80s, 90s, 2000s, 2010s, 2020s. If songFound is false, MUST return empty string ''.",
     },
-    hookStartSec: {
-      type: Type.NUMBER,
-      description: "Estimated start time of the chorus/hook in seconds. If songFound is false, MUST return 0.",
-    },
-    hookEndSec: {
-      type: Type.NUMBER,
-      description: "Estimated end time of the chorus/hook in seconds. If songFound is false, MUST return 0.",
-    },
     lyricsIntro: {
       type: Type.STRING,
       description: "Opening 2-4 lines of the song in Thai. MUST BE EXACT VERBATIM REAL LYRICS. If songFound is false or uncertain, MUST return empty string ''.",
@@ -813,8 +805,6 @@ const SONG_METADATA_GEMINI_SCHEMA = {
     "releaseYear",
     "genreSlug",
     "era",
-    "hookStartSec",
-    "hookEndSec",
     "lyricsIntro",
     "lyricsChorus",
     "youtubeSearchQuery",
@@ -857,8 +847,6 @@ export const BATCH_DISCOGRAPHY_GEMINI_SCHEMA = {
             enum: ["80s", "90s", "2000s", "2010s", "2020s"],
             description: "Musical era",
           },
-          hookStartSec: { type: Type.INTEGER, description: "Approximate hook start timestamp in seconds" },
-          hookEndSec: { type: Type.INTEGER, description: "Approximate hook end timestamp in seconds" },
           lyricsIntro: { type: Type.STRING, description: "Intro lyrics if verified verbatim, else empty string ''" },
           lyricsChorus: { type: Type.STRING, description: "Chorus hook lyrics if verified verbatim, else empty string ''" },
           lyricsFull: { type: Type.STRING, description: "Complete lyrics of the song if available, or empty string" },
@@ -871,8 +859,6 @@ export const BATCH_DISCOGRAPHY_GEMINI_SCHEMA = {
           "releaseYear",
           "genreSlug",
           "era",
-          "hookStartSec",
-          "hookEndSec",
           "lyricsIntro",
           "lyricsChorus",
           "youtubeSearchQuery",
@@ -904,8 +890,20 @@ export interface LrclibLyricsResult {
   duration?: number;
 }
 
+function normalizeTrackIdentity(value: string): string {
+  return cleanSongTitle(value.normalize("NFKC"))
+    .toLowerCase()
+    .replace(/\s+[-–—|]\s+/g, " ");
+}
+
+function hasLanguageMismatch(title: string, lyrics: string): boolean {
+  return /\p{Script=Thai}/u.test(title) &&
+    /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(lyrics) &&
+    !/\p{Script=Thai}/u.test(lyrics);
+}
+
 /**
- * Fetches verified verbatim lyrics and synchronized timestamps from LRCLIB open database
+ * Looks up lyrics and synchronized timestamps for a matching LRCLIB track.
  */
 export async function fetchLyricsFromLrclib(
   query: string,
@@ -914,10 +912,9 @@ export async function fetchLyricsFromLrclib(
   const cleanQ = cleanSongTitle(query).trim();
   if (!cleanQ) return null;
 
-  const searchQueries = [
-    artistHint ? `${cleanQ} ${artistHint}`.trim() : cleanQ,
-    cleanQ,
-  ];
+  const queryIdentity = normalizeTrackIdentity(cleanQ);
+  const hintedArtist = normalizeTrackIdentity(artistHint ?? "");
+  const searchQueries = hintedArtist ? [`${cleanQ} ${artistHint}`, cleanQ] : [cleanQ];
 
   for (const q of searchQueries) {
     try {
@@ -939,11 +936,29 @@ export async function fetchLyricsFromLrclib(
       const items = await res.json();
       if (!Array.isArray(items) || items.length === 0) continue;
 
-      // Find first item with substantial plainLyrics (> 30 characters)
-      const valid = items.find(
-        (item) =>
-          typeof item.plainLyrics === "string" &&
-          item.plainLyrics.trim().length > 30
+      const matches = items.filter((item) => {
+        if (typeof item?.trackName !== "string" || typeof item.artistName !== "string") {
+          return false;
+        }
+        const track = normalizeTrackIdentity(item.trackName);
+        const artist = normalizeTrackIdentity(item.artistName);
+        if (!track || !artist) return false;
+
+        if (hintedArtist) return track === queryIdentity && artist === hintedArtist;
+        return queryIdentity === track ||
+          queryIdentity === `${track} ${artist}` ||
+          queryIdentity === `${artist} ${track}`;
+      });
+      const identities = new Set(matches.map((item) => JSON.stringify([
+        normalizeTrackIdentity(item.trackName),
+        normalizeTrackIdentity(item.artistName),
+      ])));
+      if (identities.size > 1) return null;
+
+      const valid = matches.find((item) =>
+        typeof item.plainLyrics === "string" &&
+        item.plainLyrics.trim().length > 30 &&
+        !hasLanguageMismatch(item.trackName, item.plainLyrics)
       );
 
       if (valid) {
@@ -1015,33 +1030,20 @@ function buildExtractionPrompt(
   let lyricsInstructions = "";
   if (verifiedLyrics) {
     lyricsInstructions = `
-VERIFIED OFFICIAL LYRICS GROUND TRUTH:
+LRCLIB LYRICS CANDIDATE:
 """
 ${verifiedLyrics}
 """
 
 INSTRUCTIONS FOR EXTRACTING LYRICS:
-1. Extract verbatim 2-4 lines of intro (opening lines) from the text above for lyricsIntro.
-2. Extract verbatim 2-4 lines of the main chorus/hook from the text above for lyricsChorus.
-3. DO NOT alter, paraphrase, or invent words. Use exact lines from the provided ground truth text.
-4. Set lyricsConfidence = "verified".
-5. Set lyricsFull to the complete lyrics text above.`;
+1. Identify the track and artist from the user input independently of the lyrics candidate.
+2. If the candidate is for the identified track, copy 2-4 consecutive chorus lines verbatim into lyricsChorus and set lyricsConfidence to "verified".
+3. Otherwise leave lyricsChorus empty and set lyricsConfidence to "not_found".
+4. Leave lyricsIntro and lyricsFull empty. The application populates those from the matched source.`;
   } else {
     lyricsInstructions = `
-🔍 SEARCH GROUNDING & ANTI-HALLUCINATION VERIFICATION RULES FOR LYRICS:
-- Use the Google Search tool to search for and verify authentic Thai song lyrics from reputable music portals (e.g. Siamzone, Sanook, Genius, TrueID Music, or official record labels).
-- Cross-reference search results to verify the EXACT original Thai spelling, phrasing, and verses verbatim.
-- STRICTLY FORBIDDEN: Phonetic hallucinations, misheard lyrics (mondegreens), or inventing words that merely sound phonetically similar (e.g. singing "เหมือนเดิมซ้ำ ๆ แล้วสะใจ" instead of "เหมือนโดนซ้ำซ้ำแล้วสะใจ", or fabricating rhyming phrases).
-- If authentic lyrics ARE verified from reliable web search sources:
-  * Extract verbatim 2-4 lines of intro (opening lines) for lyricsIntro.
-  * Extract verbatim 2-4 lines of the iconic chorus/hook for lyricsChorus.
-  * Include the full verbatim lyrics in lyricsFull.
-  * Set lyricsConfidence = "verified".
-- If authentic lyrics CANNOT be verified with certainty from trusted web search sources:
-  * You MUST output empty string "" for both lyricsIntro and lyricsChorus.
-  * Leave lyricsFull as empty string "".
-  * Set lyricsConfidence = "not_found".
-  * NEVER compose, guess, or invent lyrics under any circumstances.`;
+Use Google Search to identify the official track and artist.
+Set lyricsConfidence to "not_found" and return empty strings for all lyrics fields.`;
   }
 
   return `You are a strict, factual Thai music database curator for the web quiz game "เพลงไรวะ" (Pleng-Rai-Wa).
@@ -1062,8 +1064,6 @@ When a song is NOT found (e.g. query is ONLY an artist/band name like "Bodyslam"
   * releaseYear: 0
   * era: ""
   * genreSlug: ""
-  * hookStartSec: 0
-  * hookEndSec: 0
   * aliases: []
   * lyricsIntro: ""
   * lyricsChorus: ""
@@ -1210,8 +1210,7 @@ async function callGeminiRest(
 function sanitizeExtractedMetadata(
   parsed: Record<string, unknown>,
   fallbackQuery: string,
-  verifiedLyrics?: string | null,
-  syncedLyrics?: string | null
+  lyricsCandidate: LrclibLyricsResult | null
 ): ExtractedSongMetadata {
   const songFound = typeof parsed.songFound === "boolean" ? parsed.songFound : true;
   const notFoundReason =
@@ -1241,30 +1240,6 @@ function sanitizeExtractedMetadata(
       youtubeSearchQuery: "",
     };
   }
-
-  // ANTI-HALLUCINATION GUARDRAIL:
-  // Lyrics are authentic if provided by LRCLIB ground truth OR verified via Google Search grounding
-  const hasGroundTruth = Boolean(verifiedLyrics && verifiedLyrics.trim().length > 30);
-  const isLyricsAuthentic =
-    hasGroundTruth ||
-    (parsed.lyricsConfidence === "verified" &&
-      Boolean(
-        (typeof parsed.lyricsChorus === "string" && parsed.lyricsChorus.trim().length > 0) ||
-        (typeof parsed.lyricsFull === "string" && parsed.lyricsFull.trim().length > 0)
-      ));
-
-  const lyricsConfidence =
-    songFound && isLyricsAuthentic && parsed.lyricsConfidence === "verified"
-      ? "verified"
-      : "not_found";
-
-  // When LRCLIB returns plainLyrics, store plainLyrics.trim() into lyricsFull; otherwise use parsed.lyricsFull if verified
-  const plainLyricsFromLrclib = hasGroundTruth && verifiedLyrics ? verifiedLyrics.trim() : undefined;
-  const parsedLyricsFull =
-    typeof parsed.lyricsFull === "string" && parsed.lyricsFull.trim().length > 0
-      ? parsed.lyricsFull.trim()
-      : undefined;
-  const lyricsFull = plainLyricsFromLrclib || (lyricsConfidence === "verified" ? parsedLyricsFull : undefined);
 
   const title = typeof parsed.title === "string" && parsed.title.trim()
     ? cleanSongTitle(parsed.title)
@@ -1296,38 +1271,23 @@ function sanitizeExtractedMetadata(
     ? parsed.era.toLowerCase()
     : (releaseYear > 0 ? getEraFromYear(releaseYear) : "");
 
-  const parsedStart = Number(parsed.hookStartSec);
-  const parsedEnd = Number(parsed.hookEndSec);
+  const lyricsSource =
+    lyricsCandidate &&
+    normalizeTrackIdentity(title) === normalizeTrackIdentity(lyricsCandidate.trackName) &&
+    normalizeTrackIdentity(artist) === normalizeTrackIdentity(lyricsCandidate.artistName)
+      ? lyricsCandidate
+      : null;
+  const lyricsFull = lyricsSource?.plainLyrics;
+  const lyricsConfidence = lyricsFull ? "verified" : "not_found";
 
-  let hookStartSec = !isNaN(parsedStart) && parsedStart >= 0 ? parsedStart : 0;
-  let hookEndSec = !isNaN(parsedEnd) && parsedEnd > hookStartSec ? parsedEnd : 0;
-
-  // If lyricsConfidence is not_found or song wasn't found, strictly blank out lyrics (zero fabrication)
-  // For lyricsChorus: keep it if detected, but if empty or uncertain, it's totally okay because lyricsFull is present.
-  let lyricsIntro =
-    songFound && lyricsConfidence === "verified" && typeof parsed.lyricsIntro === "string"
-      ? parsed.lyricsIntro.trim()
-      : "";
-
-  // Auto-extract 2-4 opening lines from lyricsFull if intro is blank but full lyrics is verified
-  if (songFound && lyricsConfidence === "verified" && !lyricsIntro && lyricsFull) {
-    lyricsIntro = extractIntroLyrics(lyricsFull);
-  }
+  const chorus = typeof parsed.lyricsChorus === "string" ? parsed.lyricsChorus.trim() : "";
+  const collapseWhitespace = (value: string) => value.normalize("NFC").replace(/\s+/g, "");
   const lyricsChorus =
-    songFound && lyricsConfidence === "verified" && typeof parsed.lyricsChorus === "string"
-      ? parsed.lyricsChorus.trim()
-      : (typeof parsed.lyricsChorus === "string" && parsed.lyricsChorus.trim().length > 0 ? parsed.lyricsChorus.trim() : "");
-
-  // Calibrate hook start & end timestamps using synced lyrics if available
-  if (syncedLyrics && lyricsChorus) {
-    const calibratedStart = extractHookTimestampFromSyncedLyrics(syncedLyrics, lyricsChorus);
-    if (calibratedStart !== null && calibratedStart > 0) {
-      hookStartSec = calibratedStart;
-      if (!hookEndSec || hookEndSec <= hookStartSec) {
-        hookEndSec = hookStartSec + 25;
-      }
-    }
-  }
+    lyricsFull && parsed.lyricsConfidence === "verified" && chorus &&
+    collapseWhitespace(lyricsFull).includes(collapseWhitespace(chorus))
+      ? chorus
+      : "";
+  const lyricsIntro = lyricsFull ? extractIntroLyrics(lyricsFull) : "";
 
   const youtubeSearchQuery =
     typeof parsed.youtubeSearchQuery === "string" && parsed.youtubeSearchQuery.trim()
@@ -1350,8 +1310,8 @@ function sanitizeExtractedMetadata(
     releaseYear,
     genreSlug,
     era,
-    hookStartSec,
-    hookEndSec,
+    hookStartSec: 0,
+    hookEndSec: 0,
     lyricsIntro,
     lyricsChorus,
     lyricsFull: lyricsFull || undefined,
@@ -1411,7 +1371,6 @@ export async function extractSongMetadata(
   const searchTarget = oembedTitle ? cleanSongTitle(oembedTitle) : cleanSongTitle(queryOrUrl);
   const lrclibLyrics = await fetchLyricsFromLrclib(searchTarget);
   const verifiedLyricsText = lrclibLyrics?.plainLyrics || null;
-  const syncedLyricsText = lrclibLyrics?.syncedLyrics || null;
 
   const prompt = buildExtractionPrompt(queryOrUrl, oembedTitle, verifiedLyricsText);
 
@@ -1419,7 +1378,7 @@ export async function extractSongMetadata(
   try {
     const rawJsonText = await callGeminiSdk(prompt, apiKey!, modelName);
     const parsed = JSON.parse(cleanJsonResponse(rawJsonText));
-    return sanitizeExtractedMetadata(parsed, queryOrUrl, verifiedLyricsText, syncedLyricsText);
+    return sanitizeExtractedMetadata(parsed, queryOrUrl, lrclibLyrics);
   } catch (sdkError) {
     console.warn("[ai-extractor] Google GenAI SDK failed, attempting REST fallback:", sdkError);
 
@@ -1427,7 +1386,7 @@ export async function extractSongMetadata(
     try {
       const restJsonText = await callGeminiRest(prompt, apiKey!, modelName);
       const parsed = JSON.parse(cleanJsonResponse(restJsonText));
-      return sanitizeExtractedMetadata(parsed, queryOrUrl, verifiedLyricsText, syncedLyricsText);
+      return sanitizeExtractedMetadata(parsed, queryOrUrl, lrclibLyrics);
     } catch (restError) {
       console.warn("[ai-extractor] Gemini REST fallback failed, using heuristic parser:", restError);
       // 7. Ultimate fallback to heuristic parser
@@ -1456,9 +1415,9 @@ User Request: "${prompt}"
    - Provide the top 10-15 most famous songs of the artist.
 6. ZERO TOLERANCE for phonetic hallucinations or fabricated lyrics! Cross-verify authentic lyrics using web search. If exact verbatim opening or chorus hook lyrics are verified, provide them. If not 100% certain, return empty string "".
 7. Valid genreSlug MUST be one of: 'rock', 'pop', 'indie', '90s', 't-pop', 'country-thai', 'life'.
+Use 't-pop' for Thai dance-pop and idol acts with a performance focus. Use 'pop' for mainstream Thai pop ballads and acoustic pop such as Whatcharawalee. Thai nationality, release date and popularity alone do not qualify a song for 't-pop'.
 8. Valid era MUST be one of: '80s', '90s', '2000s', '2010s', '2020s'.
-9. hookStartSec and hookEndSec must be realistic chorus start/end times in seconds (e.g. 50-80s).
-10. youtubeSearchQuery should be formatted cleanly as: "[Song Title] [Artist Name]".
+9. youtubeSearchQuery should be formatted cleanly as: "[Song Title] [Artist Name]".
 
 Output MUST strictly follow the JSON schema.`;
 }
@@ -1649,11 +1608,11 @@ export async function extractBatchDiscography(
           typeof s.era === "string" && (VALID_ERAS as readonly string[]).includes(s.era)
             ? s.era
             : getEraFromYear(releaseYear);
-        const hookStartSec = typeof s.hookStartSec === "number" ? Math.max(0, s.hookStartSec) : 45;
-        const hookEndSec = typeof s.hookEndSec === "number" && s.hookEndSec > hookStartSec ? s.hookEndSec : hookStartSec + 25;
-        const rawIntro = typeof s.lyricsIntro === "string" ? s.lyricsIntro.trim() : "";
-        const lyricsChorus = typeof s.lyricsChorus === "string" ? s.lyricsChorus.trim() : "";
-        const lyricsFull = typeof s.lyricsFull === "string" && s.lyricsFull.trim().length > 0 ? s.lyricsFull.trim() : undefined;
+        const readLyrics = (value: unknown) =>
+          typeof value === "string" && !hasLanguageMismatch(title, value) ? value.trim() : "";
+        const rawIntro = readLyrics(s.lyricsIntro);
+        const lyricsChorus = readLyrics(s.lyricsChorus);
+        const lyricsFull = readLyrics(s.lyricsFull) || undefined;
         const lyricsIntro = rawIntro || (lyricsFull ? extractIntroLyrics(lyricsFull) : "");
         const youtubeSearchQuery =
           typeof s.youtubeSearchQuery === "string" && s.youtubeSearchQuery.trim()
@@ -1675,8 +1634,8 @@ export async function extractBatchDiscography(
           releaseYear,
           genreSlug,
           era,
-          hookStartSec,
-          hookEndSec,
+          hookStartSec: 0,
+          hookEndSec: 0,
           lyricsIntro,
           lyricsChorus,
           lyricsFull,

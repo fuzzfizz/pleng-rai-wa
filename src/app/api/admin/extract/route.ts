@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractSongMetadata } from "@/lib/ai-extractor";
+import { filterThaiSongs, songRestriction } from "@/lib/thai-song";
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,6 +15,9 @@ export async function POST(req: NextRequest) {
     }
 
     const metadata = await extractSongMetadata(query, apiKey);
+    if (metadata.songFound !== false && !(await filterThaiSongs([metadata], apiKey || undefined)).length) {
+      return NextResponse.json({ error: songRestriction }, { status: 422 });
+    }
 
     return NextResponse.json({ success: true, metadata });
   } catch (error) {

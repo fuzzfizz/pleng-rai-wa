@@ -452,6 +452,19 @@ describe("TTS Voice & Gender Reader", () => {
       expect(onEnd).toHaveBeenCalledTimes(1);
     });
 
+    it("resumes a paused room on the same speech chunk without replaying the intro", () => {
+      speakLyrics("ตัวอย่างสำหรับตรวจการหยุดเสียง", { gender: "female", lang: "th-TH" });
+      const audio = mockAudioInstances[0];
+      audio.currentTime = 2.25;
+      ttsReader.setSpeechPaused(true);
+      expect(audio.paused).toBe(true);
+      expect(audio.currentTime).toBe(2.25);
+      ttsReader.setSpeechPaused(false);
+      expect(audio.paused).toBe(false);
+      expect(audio.currentTime).toBe(2.25);
+      expect(mockAudioInstances).toHaveLength(1);
+    });
+
     it("respects volume and master volume when using HTML5 Audio fallback", () => {
       vi.spyOn(audioVolumeModule, "getMasterVolume").mockReturnValue(0.6);
 

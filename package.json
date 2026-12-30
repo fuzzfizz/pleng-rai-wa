@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "download:batch": "node scripts/batch-download.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",

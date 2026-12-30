@@ -41,6 +41,10 @@ describe("Room Settings 404 Prevention & Self-Healing Fix", () => {
               callRecord.filters.push({ type: "lt", col, val });
               return queryBuilder;
             },
+            or: (filter: string) => {
+              expect(filter).toContain("settings->round_state->>pausedAt.is.null");
+              return queryBuilder;
+            },
             in: (col: string, val: any) => {
               callRecord.filters.push({ type: "in", col, val });
               return queryBuilder;
@@ -117,6 +121,7 @@ describe("Room Settings 404 Prevention & Self-Healing Fix", () => {
               if (isLobbyQuery && col === "updated_at") lobbyThresholdUsed = val;
               return queryBuilder;
             },
+            or: () => queryBuilder,
             select: () => Promise.resolve({ data: [] }),
           };
           return queryBuilder;

@@ -29,6 +29,7 @@ export interface ActiveQuestion {
   startedAt?: string;
   choices?: ChoiceOption[];
   hasAlbum?: boolean;
+  playerSliceSteps?: Record<string, number>;
 }
 
 export interface BuzzedPlayer {
@@ -70,6 +71,9 @@ export interface RoomRealtimeState {
   currentRound: number;
   totalRounds: number;
   gameMode: GameMode;
+  pausedAt: string | null;
+  totalPausedMs: number;
+  pauseRevision: number;
   activeQuestion: ActiveQuestion | null;
   buzzedPlayer: BuzzedPlayer | null;
   buzzDeadline?: string | null;
@@ -177,6 +181,9 @@ export function createInitialRoomRealtimeState(
     currentRound: 0,
     totalRounds: 0,
     gameMode: "audio-slice",
+    pausedAt: null,
+    totalPausedMs: 0,
+    pauseRevision: 0,
     activeQuestion: null,
     buzzedPlayer: null,
     buzzDeadline: null,
@@ -255,8 +262,38 @@ export function reduceRoomRealtimeEvent(
         nextState.playerHintLevels = r.playerHintLevels || r.roundState?.playerHintLevels;
       }
       const rs = r.roundState;
+      if (r.status === "lobby" || r.status === "game_over") {
+        nextState.pausedAt = null;
+        nextState.totalPausedMs = 0;
+        nextState.pauseRevision = 0;
+      }
       if (rs && (r.status === "question_active" || r.status === "buzzed" || r.status === "revealing")) {
+        if (state.activeQuestion?.startedAt && rs.startedAt &&
+            Date.parse(rs.startedAt) < Date.parse(state.activeQuestion.startedAt)) return state;
+        if (rs.startedAt === state.activeQuestion?.startedAt &&
+            (rs.pauseRevision ?? 0) < state.pauseRevision) return state;
+        nextState.currentRound = rs.currentRound ?? nextState.currentRound;
+        nextState.pausedAt = rs.pausedAt ?? null;
+        nextState.totalPausedMs = rs.totalPausedMs ?? 0;
+        nextState.pauseRevision = rs.pauseRevision ?? 0;
+        nextState.buzzDeadline = rs.buzzDeadline ?? null;
+        nextState.isMyBuzz = Boolean(rs.buzzedPlayerId && rs.buzzedPlayerId === state.myPlayer?.id);
+        nextState.buzzedPlayer = rs.buzzedPlayerId ? {
+          id: rs.buzzedPlayerId,
+          displayName: rs.buzzedPlayerName,
+          buzzedAt: rs.buzzedAt,
+          deadline: rs.buzzDeadline,
+          buzzDeadline: rs.buzzDeadline,
+        } : null;
+        nextState.playerHints = rs.playerHints ?? {};
+        nextState.scores = rs.scores ?? nextState.scores;
+        nextState.wrongGuesses = rs.wrongGuesses ?? [];
+        nextState.isAudioPlaying = !rs.pausedAt && r.status === "question_active";
+        nextState.roundPlayerSubmissions = rs.playerSubmissions ?? {};
+        nextState.excludedPlayerIds = rs.excludedPlayerIds ?? [];
+        nextState.isExcludedFromBuzz = nextState.excludedPlayerIds?.includes(state.myPlayer?.id ?? "") ?? false;
         nextState.activeQuestion = {
+          playerSliceSteps: rs.playerSliceSteps,
           sliceUrl: rs.sliceUrl,
           durationSec: rs.sliceDurationSec,
           lyrics: rs.lyrics,
@@ -374,7 +411,29 @@ export function reduceRoomRealtimeEvent(
           break;
         }
 
+        case "round_pause": {
+          if (!state.activeQuestion || state.activeQuestion.startedAt !== payload?.startedAt ||
+              payload.pauseRevision <= state.pauseRevision) return state;
+          nextState.pausedAt = payload.pausedAt;
+          nextState.isAudioPlaying = !payload.pausedAt && state.status === "question_active";
+          nextState.totalPausedMs = payload.totalPausedMs;
+          nextState.pauseRevision = payload.pauseRevision;
+          nextState.buzzDeadline = payload.buzzDeadline;
+          if (nextState.buzzedPlayer) {
+            nextState.buzzedPlayer = {
+              ...nextState.buzzedPlayer,
+              deadline: payload.buzzDeadline,
+              buzzDeadline: payload.buzzDeadline,
+            };
+          }
+          break;
+        }
+
         case "round_start": {
+          if (state.activeQuestion?.startedAt === payload?.startedAt && state.pauseRevision > 0) return state;
+          nextState.pausedAt = null;
+          nextState.totalPausedMs = 0;
+          nextState.pauseRevision = 0;
           if (shouldPlay) {
             try {
               sfx.countdownTick();
@@ -594,6 +653,9 @@ export function reduceRoomRealtimeEvent(
             nextState.status = payload.status as RoomRealtimeStatus;
           }
           if (payload?.status === "lobby") {
+            nextState.pausedAt = null;
+            nextState.totalPausedMs = 0;
+            nextState.pauseRevision = 0;
             nextState.status = "lobby";
             nextState.currentRound = 0;
             nextState.activeQuestion = null;
@@ -988,6 +1050,22 @@ export function useRoomRealtime(
     refetchState();
   }, [refetchState]);
 
+  // Recover missed broadcasts when a suspended tab becomes active again.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") void refetchState();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [refetchState]);
+
+  const pausedRef = useRef(state.pausedAt);
+  pausedRef.current = state.pausedAt;
+
   // 3. Supabase Realtime channel (Presence & Broadcast) + in-memory broadcast bus
   useEffect(() => {
     if (!cleanCode) return;
@@ -1104,13 +1182,16 @@ export function useRoomRealtime(
         const remainingHumanPlayers = players.filter(
           (p) => p.avatarUrl !== "📺" && !p.displayName?.includes("(TV)")
         );
-        if (remainingHumanPlayers.length === 0 && !myPlayerRef.current) {
+        if (remainingHumanPlayers.length === 0 && !myPlayerRef.current && !pausedRef.current) {
           fetch(`/api/room/${cleanCode}/leave`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ remainingPlayers: [] }),
           }).catch(() => {});
         }
+      })
+      .on("broadcast", { event: "round_pause" }, ({ payload }) => {
+        handleBroadcast("round_pause", payload);
       })
       .on("broadcast", { event: "round_start" }, ({ payload }) => {
         handleBroadcast("round_start", payload);
@@ -1152,6 +1233,7 @@ export function useRoomRealtime(
     channel.subscribe(async (status) => {
       if (status === "SUBSCRIBED") {
         dispatch({ type: "set_connection", isConnected: true });
+        void refetchState();
         const currentPlayer = myPlayerRef.current;
         if (currentPlayer) {
           try {
@@ -1182,7 +1264,7 @@ export function useRoomRealtime(
       }
       channelRef.current = null;
     };
-  }, [cleanCode, state.myPlayer?.id]);
+  }, [cleanCode, state.myPlayer?.id, refetchState]);
 
   // Re-track presence on avatar/displayName update
   useEffect(() => {
@@ -1597,6 +1679,25 @@ export function useRoomRealtime(
     }
   }, [cleanCode, state.myPlayer]);
 
+  const setRoomPaused = useCallback(async (paused: boolean): Promise<boolean> => {
+    if (!state.isHost || !state.myPlayer || !state.activeQuestion?.startedAt) return false;
+    const token = state.myPlayer.sessionToken || state.myPlayer.id;
+    try {
+      const response = await fetch(`/api/room/${cleanCode}/pause`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ paused, startedAt: state.activeQuestion.startedAt, pauseRevision: state.pauseRevision }),
+      });
+      const data = await response.json();
+      if (data.clock) dispatch({ type: "broadcast", event: "round_pause", payload: data.clock });
+      else await refetchState();
+      return response.ok && Boolean(data.success);
+    } catch {
+      await refetchState();
+      return false;
+    }
+  }, [cleanCode, state.isHost, state.myPlayer, state.activeQuestion?.startedAt, state.pauseRevision, refetchState]);
+
   // Action: skipRound
   const skipRound = useCallback(async (): Promise<boolean> => {
     if (!state.roomCode) return false;
@@ -1719,6 +1820,7 @@ export function useRoomRealtime(
     submitAnswer,
     nextRound,
     skipRound,
+    setRoomPaused,
     surrender,
     resetToLobby,
     setReady,

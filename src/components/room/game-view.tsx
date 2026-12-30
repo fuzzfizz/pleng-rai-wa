@@ -47,6 +47,7 @@ import { BuzzerButton, resolveBuzzerStatus } from "./buzzer-button";
 import { AnswerModal } from "./answer-modal";
 import { WrongGuessBanner } from "./wrong-guess-banner";
 import { RoundRevealCard } from "./round-reveal-card";
+import { RoomPause, useQuestionCountdown, questionElapsedMs } from "./room-pause";
 import { TranslatedLyricsTeleprompter } from "./translated-lyrics-teleprompter";
 import { HintSelectModal } from "./hint-select-modal";
 import { getDeterministicAvatar } from "./player-card";
@@ -110,6 +111,7 @@ export function replayAudio(
     const playPromise = audioEl.play();
     if (playPromise && typeof playPromise.catch === "function") {
       playPromise.catch((err) => {
+        if (err?.name === "AbortError") return;
         console.warn("[GameView] Audio replay error:", err);
         setIsAudioPlaying?.(false);
       });
@@ -416,6 +418,7 @@ export function GameView({
     pauseAudio,
   } = roomRealtime;
 
+  const isPaused = Boolean(roomRealtime.pausedAt);
   const cleanCode = (roomCode || "").trim().toUpperCase();
 
   const myHintLevel = resolvePlayerHintLevel(
@@ -499,8 +502,13 @@ export function GameView({
 
   const answerInputMode = roomRealtime.room?.settings?.answerInputMode || "autocomplete";
 
-  const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
-  const [countdownRemaining, setCountdownRemaining] = useState<number | null>(null);
+  const [firstPlayEndMs, setFirstPlayEndMs] = useState<number | null>(null);
+  const countdownRemaining = useQuestionCountdown(
+    roomRealtime,
+    gameMode === "buzzer" || answerInputMode === "multiple-choice",
+    answerTimeLimit,
+    answerInputMode === "multiple-choice" ? 0 : firstPlayEndMs ?? ((activeQuestion?.durationSec || 2) + 1.5) * 1000
+  );
   const [sliceCurrentTime, setSliceCurrentTime] = useState<number>(0);
   const [myExclusionReason, setMyExclusionReason] = useState<
     "surrendered" | "timed_out" | "wrong_guess" | "submitted_waiting" | null
@@ -536,8 +544,7 @@ export function GameView({
 
   // Reset countdown and playback timer on new round or status change
   useEffect(() => {
-    setHasPlayedOnce(false);
-    setCountdownRemaining(null);
+    setFirstPlayEndMs(null);
     setSliceCurrentTime(0);
   }, [currentRound, status]);
 
@@ -557,6 +564,15 @@ export function GameView({
       setMyLastWrongGuess(null);
     }
   }, [currentRound, status]);
+
+  // On reconnect, the score and clip length must use the same server step.
+  const restoredStep = activeQuestion?.playerSliceSteps?.[myPlayer?.id ?? ""] ?? 1;
+  useEffect(() => {
+    if (!isProgressiveSlice || !activeQuestion?.sliceUrl || restoredStep <= 1 || restoredStep > 5) return;
+    const url = buildProgressiveSliceUrl(activeQuestion.sliceUrl, getProgressiveStep(restoredStep).durationSec);
+    setMySliceStep(restoredStep);
+    setCustomSliceUrl(url);
+  }, [activeQuestion?.sliceUrl, currentRound, isProgressiveSlice, restoredStep]);
 
   // Preload/warm the next progressive slice step in the background
   useEffect(() => {
@@ -589,27 +605,11 @@ export function GameView({
     return () => clearTimeout(timer);
   }, [isProgressiveSlice, status, activeQuestion?.sliceUrl, mySliceStep]);
 
-  // Safety timer to start countdown if audio autoplay is delayed or for AI lyrics modes
-  useEffect(() => {
-    if (status !== "question_active") {
-      setCountdownRemaining(null);
-      return;
-    }
-
-    if (gameMode === "ai-lyrics" || gameMode === "translated-lyrics") {
-      const timer = setTimeout(() => {
-        setHasPlayedOnce(true);
-      }, 2500);
-      return () => clearTimeout(timer);
-    }
-
-    const durationSec = activeQuestion?.durationSec || 2.0;
-    const fallbackTimer = setTimeout(() => {
-      setHasPlayedOnce(true);
-    }, (durationSec + 1.5) * 1000);
-
-    return () => clearTimeout(fallbackTimer);
-  }, [status, currentRound, gameMode, activeQuestion?.durationSec]);
+  const markFirstPlayEnd = useCallback(() => {
+    if (isPaused || !activeQuestion?.startedAt) return;
+    const elapsed = questionElapsedMs(activeQuestion.startedAt, roomRealtime.totalPausedMs ?? 0, Date.now());
+    setFirstPlayEndMs(previous => previous ?? elapsed);
+  }, [isPaused, activeQuestion?.startedAt, roomRealtime.totalPausedMs]);
 
   const [isAudioPlaying, setIsAudioPlaying] = useState(Boolean(realtimeIsAudioPlaying));
 
@@ -633,9 +633,9 @@ export function GameView({
 
   const handleAudioEnded = useCallback(() => {
     handleSetIsAudioPlaying(false);
-    setHasPlayedOnce(true);
+    markFirstPlayEnd();
     setSliceCurrentTime(0);
-  }, [handleSetIsAudioPlaying]);
+  }, [handleSetIsAudioPlaying, markFirstPlayEnd]);
 
   const handleExpandSliceStep = useCallback(async () => {
     if (isExpandingSlice || mySliceStep >= 5 || status !== "question_active") return;
@@ -801,15 +801,12 @@ export function GameView({
         handleSetIsAudioPlaying(false);
       } catch {}
 
-      // 2. Stop all local countdown timers
-      setCountdownRemaining(null);
-
-      // 3. Set notice
+      // 2. Set notice
       const notice =
         "ผู้เล่นคนอื่นออกจากห้องหมดแล้ว (เหลือคุณเพียงคนเดียว) ระบบได้ยุติเกมและพาท่านกลับสู่ล็อบบี้";
       setSinglePlayerAbortNotice(notice);
 
-      // 4. If host, call reset-lobby API
+      // 3. If host, call reset-lobby API
       if (isHost) {
         if (resetToLobby) {
           resetToLobby({ reason: "single_player_abort" }).catch(() => {});
@@ -822,7 +819,7 @@ export function GameView({
         }
       }
 
-      // 5. Trigger onBackToLobby callback if provided
+      // 4. Trigger onBackToLobby callback if provided
       onBackToLobby?.();
     }
   }, [
@@ -904,44 +901,20 @@ export function GameView({
 
   const handleSkipQuestion = handleSurrender;
 
-  // Interval countdown: Buzzer mode (after slice plays once) OR Multiple-Choice input mode
+  const timeoutRound = useRef<number | null>(null);
   useEffect(() => {
-    const shouldRunCountdown =
-      status === "question_active" &&
-      ((gameMode === "buzzer" && hasPlayedOnce) || answerInputMode === "multiple-choice");
-
-    if (!shouldRunCountdown) {
-      setCountdownRemaining(null);
+    if (countdownRemaining !== 0) {
+      timeoutRound.current = null;
       return;
     }
-
-    setCountdownRemaining(answerTimeLimit);
-
-    const timer = setInterval(() => {
-      setCountdownRemaining((prev) => {
-        if (prev === null) return answerTimeLimit;
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleTimeoutRef.current?.();
-          return 0;
-        }
-
-        const nextVal = prev - 1;
-        if (nextVal <= 3 && nextVal > 0) {
-          try {
-            soundEffects.countdownTick();
-          } catch {}
-        }
-        return nextVal;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [gameMode, hasPlayedOnce, status, answerInputMode, answerTimeLimit]);
+    if (isPaused || status !== "question_active" || timeoutRound.current === currentRound) return;
+    timeoutRound.current = currentRound;
+    void handleTimeoutRef.current();
+  }, [countdownRemaining, isPaused, currentRound, status]);
 
   // Watchdog: If countdown hit 0 but status is still question_active after 2.5s, trigger state refetch & host safety finish
   useEffect(() => {
-    if (countdownRemaining !== 0 || status !== "question_active") return;
+    if (isPaused || countdownRemaining !== 0 || status !== "question_active") return;
     const watchdogTimer = setTimeout(async () => {
       if (status === "question_active") {
         if (isHost) {
@@ -956,7 +929,7 @@ export function GameView({
     }, 2500);
 
     return () => clearTimeout(watchdogTimer);
-  }, [countdownRemaining, status, isHost, onSkipRound, skipRound, roomRealtime]);
+  }, [isPaused, countdownRemaining, status, isHost, onSkipRound, skipRound, roomRealtime]);
 
   const handleRequestHint = useCallback(async (hintType?: HintType) => {
     if (isRequestingHint) return;
@@ -1012,8 +985,15 @@ export function GameView({
       return;
     }
 
+  }, [gameMode, status, activeQuestion?.lyrics, room?.settings?.voiceGender]);
+
+  useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
+    if (isPaused) {
+      audio.pause();
+      return;
+    }
 
     if (status !== "question_active") {
       audio.pause();
@@ -1049,9 +1029,10 @@ export function GameView({
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === "function") {
         playPromise.catch((err) => {
+          if (err?.name === "AbortError") return;
           console.warn("[GameView] Audio autoplay error (browser autoplay policy):", err);
           handleSetIsAudioPlaying(false);
-          setHasPlayedOnce(true);
+          markFirstPlayEnd();
         });
       }
     } else {
@@ -1063,6 +1044,7 @@ export function GameView({
           const playPromise = audio.play();
           if (playPromise && typeof playPromise.catch === "function") {
             playPromise.catch((err) => {
+              if (err?.name === "AbortError") return;
               console.warn("[GameView] Audio play error:", err);
               handleSetIsAudioPlaying(false);
             });
@@ -1079,11 +1061,15 @@ export function GameView({
     gameMode,
     currentRound,
     effectiveSliceUrl,
-    activeQuestion?.lyrics,
+    isPaused,
+    markFirstPlayEnd,
     isAudioPlaying,
     handleSetIsAudioPlaying,
-    roomRealtime.room?.settings?.voiceGender,
   ]);
+
+  useEffect(() => {
+    if (gameMode === "ai-lyrics") ttsReader.setSpeechPaused(isPaused);
+  }, [gameMode, isPaused, status, activeQuestion?.lyrics, room?.settings?.voiceGender]);
 
   // Clean up audio & TTS on unmount
   useEffect(() => {
@@ -1095,19 +1081,19 @@ export function GameView({
 
   // Handle buzzer press with in-flight guard (disabled for non-buzzer modes)
   const handleBuzzPress = useCallback(async () => {
-    if (gameMode !== "buzzer" || isBuzzing) return;
+    if (isPaused || gameMode !== "buzzer" || isBuzzing) return;
     setIsBuzzing(true);
     try {
       await buzz();
     } finally {
       setIsBuzzing(false);
     }
-  }, [buzz, isBuzzing, gameMode]);
+  }, [buzz, isBuzzing, gameMode, isPaused]);
 
   // Handle answer submission
   const handleSubmitAnswer = useCallback(
     async (answerText: string) => {
-      if (!canSubmitAnswer(isExcludedFromBuzz)) return;
+      if (isPaused || !canSubmitAnswer(isExcludedFromBuzz)) return;
       setIsSubmittingAnswer(true);
       try {
         const res = await submitAnswer(answerText);
@@ -1154,7 +1140,7 @@ export function GameView({
         setIsSubmittingAnswer(false);
       }
     },
-    [submitAnswer, isExcludedFromBuzz, myPlayer?.id, myPlayer?.displayName, isProgressiveSlice, answerInputMode]
+    [isPaused, submitAnswer, isExcludedFromBuzz, myPlayer?.id, myPlayer?.displayName, isProgressiveSlice, answerInputMode]
   );
 
   // Direct answer state for AI Lyrics mode
@@ -1326,7 +1312,7 @@ export function GameView({
           onEnded={handleAudioEnded}
           onError={() => {
             handleSetIsAudioPlaying(false);
-            setHasPlayedOnce(true);
+            markFirstPlayEnd();
             setSliceCurrentTime(0);
           }}
         />
@@ -1395,6 +1381,7 @@ export function GameView({
 
           {/* Settings Menu, Return to Lobby & Exit Button */}
           <div className="flex items-center gap-2 shrink-0">
+            {status === "question_active" && <RoomPause room={roomRealtime} />}
             {shouldShowReturnToLobbyButton(isHost) && (
               <button
                 type="button"
@@ -1484,6 +1471,7 @@ export function GameView({
             <div className="flex flex-col items-center gap-2 my-2 text-center">
               {gameMode === "translated-lyrics" ? (
                 <TranslatedLyricsTeleprompter
+                  paused={isPaused}
                   lyrics={activeQuestion?.lyrics || ""}
                   roundKey={currentRound}
                 />
@@ -1784,7 +1772,7 @@ export function GameView({
                       <span className="text-[11px] text-stone-500 dark:text-stone-400">
                         {mySliceStep < 5
                           ? `ถัดไป: ${PROGRESSIVE_SLICE_STEPS[mySliceStep].label} (รับ ${PROGRESSIVE_SLICE_STEPS[mySliceStep].points} แต้ม)`
-                          : "ความยาวสูงสุดแล้ว (4.0s)"}
+                          : "ความยาวสูงสุดแล้ว (5s)"}
                       </span>
 
                       {mySliceStep < 5 ? (
@@ -1803,7 +1791,7 @@ export function GameView({
                         </button>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-stone-200 dark:bg-stone-800 text-stone-600 dark:text-stone-400">
-                          ✓ ความยาวสูงสุดแล้ว (4.0s)
+                          ✓ ความยาวสูงสุดแล้ว (5s)
                         </span>
                       )}
                     </div>
@@ -2090,7 +2078,7 @@ export function GameView({
                 status={buzzerButtonStatus}
                 buzzedPlayerName={buzzedPlayer?.displayName}
                 onBuzz={handleBuzzPress}
-                disabled={status !== "question_active" || isExcludedFromBuzz || isBuzzing}
+                disabled={isPaused || status !== "question_active" || isExcludedFromBuzz || isBuzzing}
                 exclusionReason={myExclusionReason}
                 remainingAttempts={
                   roomRealtime.remainingAttempts ??
@@ -2187,7 +2175,9 @@ export function GameView({
       {/* ==================================================== */}
       {/* ANSWER MODAL: Opened when current player buzzes      */}
       {/* ==================================================== */}
+      {status === "buzzed" && <RoomPause room={roomRealtime} />}
       <AnswerModal
+        pausedAt={roomRealtime.pausedAt}
         isOpen={Boolean(gameMode === "buzzer" && isMyBuzz && status === "buzzed")}
         onSubmitAnswer={handleSubmitAnswer}
         inputMode={answerInputMode}

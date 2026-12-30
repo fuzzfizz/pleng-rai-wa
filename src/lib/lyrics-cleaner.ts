@@ -67,3 +67,18 @@ export function extractIntroLyrics(lyrics: string | null | undefined, maxLines: 
   const introLines = lines.slice(0, Math.min(limit, lines.length));
   return introLines.join("\n");
 }
+
+export const missingVocalsMessage = "ยังยืนยันเนื้อร้องไม่ได้ กรุณาใส่เนื้อร้องที่ตรวจแล้วก่อนนำเข้า และข้ามเพลงบรรเลง";
+
+export function isInstrumentalVersion(...labels: string[]): boolean {
+  return labels.some(label => /\b(?:instrumental|karaoke|backing track|no vocals)\b|เพลงบรรเลง|เวอร์ชันบรรเลง|คาราโอเกะ|ไม่มีเสียงร้อง/i.test(label));
+}
+
+/** A section label or instrumental placeholder alone is insufficient evidence of vocals. */
+export function hasVocalLyrics(...sections: Array<string | null | undefined>): boolean {
+  return sections.some(section => cleanLyricsForGame(section).split("\n").some(line => {
+    const text = line.replace(/\[[^\]]*\]/g, "").trim();
+    return /\p{L}/u.test(text) &&
+      !/^(?:instrumental(?: only)?|no (?:lyrics|vocals)|n\/?a|none|null|intro|chorus|verse|solo|music|เพลงบรรเลง|บรรเลง|ไม่มีเนื้อ(?:เพลง|ร้อง)|ไม่มีเสียงร้อง|ดนตรี)$/i.test(text.replace(/[().:♪*]/g, "").trim());
+  }));
+}

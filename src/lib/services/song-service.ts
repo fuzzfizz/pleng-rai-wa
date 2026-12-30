@@ -140,6 +140,7 @@ export function mapSongToRow(song: Partial<Song> | Record<string, any>): SongIns
 }
 
 export interface SongFilter {
+  readyOnly?: boolean;
   genreId?: string;
   limit?: number;
   offset?: number;
@@ -180,6 +181,8 @@ export async function getSongs(filter?: SongFilter): Promise<Song[]> {
     .from("songs")
     .select("*, genres(id, name_th, name_en, slug, icon)")
     .order("created_at", { ascending: false });
+
+  if (filter?.readyOnly) query = query.eq("metadata->>playReady", "true");
 
   if (filter?.genreId) {
     query = query.eq("genre_id", filter.genreId);
@@ -300,11 +303,16 @@ export async function updateSong(id: string, song: Partial<Song>): Promise<Song>
     updateData.metadata = { ...((song.metadata as Record<string, unknown>) || {}) } as SongInsert["metadata"];
   }
 
-  if (updateData.lyrics_full) {
-    updateData.metadata = {
-      ...((updateData.metadata as Record<string, unknown>) || {}),
-      lyricsFull: updateData.lyrics_full,
-    } as SongInsert["metadata"];
+  if (updateData.lyrics_full || song.audioUrl !== undefined) {
+    const existing = await getSongById(id);
+    if (!existing) throw new Error("Song not found");
+    const metadata = { ...existing.metadata, ...(song.metadata ?? {}) };
+    if (song.audioUrl !== undefined && song.audioUrl !== existing.audioUrl) {
+      metadata.playReady = false;
+      updateData.duration_sec = song.durationSec ?? 0;
+    }
+    if (updateData.lyrics_full) metadata.lyricsFull = updateData.lyrics_full;
+    updateData.metadata = metadata as SongInsert["metadata"];
   }
 
   const { data, error } = await client
@@ -408,10 +416,12 @@ export async function getSongFilterOptions(
     client
       .from("songs")
       .select(selectCols)
+      .eq("metadata->>playReady", "true")
       .order("artist", { ascending: true }),
     client
       .from("songs")
-      .select("*", { count: "exact", head: true }),
+      .select("*", { count: "exact", head: true })
+      .eq("metadata->>playReady", "true"),
   ]);
 
   const rawSongRows = (songsRes?.data as Array<{
@@ -549,8 +559,9 @@ export async function getRandomSongs(
   if (options?.playlistId) {
     const { data, error } = await client
       .from("playlist_songs")
-      .select("order_num, songs(*, genres(id, name_th, name_en, slug, icon))")
+      .select("order_num, songs!inner(*, genres(id, name_th, name_en, slug, icon))")
       .eq("playlist_id", options.playlistId)
+      .eq("songs.metadata->>playReady", "true")
       .order("order_num", { ascending: true });
 
     if (error) {
@@ -625,6 +636,8 @@ export async function getRandomSongs(
   let query = client
     .from("songs")
     .select("*, genres(id, name_th, name_en, slug, icon)");
+
+  query = query.eq("metadata->>playReady", "true");
 
   if (options?.hasLyrics && typeof (query as any).or === "function") {
     query = query.or("lyrics_chorus.neq.'',lyrics_intro.neq.'',lyrics_full.neq.''");

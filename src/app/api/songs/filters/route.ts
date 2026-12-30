@@ -13,10 +13,10 @@ export const dynamic = "force-dynamic";
 const VALID_GAME_MODES: GameMode[] = ["audio-slice", "buzzer", "ai-lyrics", "translated-lyrics"];
 const VALID_LYRICS_TYPES: LyricsType[] = ["chorus", "full", "intro"];
 
-export async function GET(req?: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
     let modeConfig: ModeEligibilityConfig | undefined;
-    if (req?.url) {
+    if (req.url) {
       const { searchParams } = new URL(req.url);
       const gameModeParam = searchParams.get("gameMode") as GameMode | null;
       if (gameModeParam && VALID_GAME_MODES.includes(gameModeParam)) {

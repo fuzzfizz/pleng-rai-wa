@@ -44,7 +44,7 @@ import {
   savePlayerSession,
   getLastRoomCode,
 } from "@/lib/session-storage";
-import { validateNickname } from "@/app/room/[code]/page";
+import { validateNickname } from "@/app/room/[code]/room-screen";
 import { getDeterministicAvatar } from "@/components/room/player-card";
 import { NavHeader } from "@/components/common/nav-header";
 import { useAuth } from "@/hooks/use-auth";
@@ -54,18 +54,7 @@ import { ActiveRoomsTable } from "@/components/home/active-rooms-table";
 import { DailyChallengeCard } from "@/components/home/daily-challenge-card";
 import { AuthModal } from "@/components/auth/auth-modal";
 
-export const CREATE_MAX_PLAYERS_OPTIONS: { value: number; label: string }[] = [
-  { value: 4, label: "4 คน" },
-  { value: 8, label: "8 คน (แนะนำ)" },
-  { value: 12, label: "12 คน" },
-];
-
-/**
- * Resolves room code input placeholder based on mobile breakpoint.
- */
-export function getRoomCodePlaceholder(isMobile: boolean): string {
-  return isMobile ? "รหัสห้อง 6 หลัก" : "กรอกรหัสห้อง (เช่น ABC123)";
-}
+import { CREATE_MAX_PLAYERS_OPTIONS, getRoomCodePlaceholder } from "./home-settings";
 
 export default function HomePage() {
   const router = useRouter();

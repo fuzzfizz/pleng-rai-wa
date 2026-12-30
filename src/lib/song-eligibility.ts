@@ -11,6 +11,7 @@ export interface SongCapabilities {
   hasLyricsIntro: boolean;
   hasLyricsChorus: boolean;
   hasLyricsFull: boolean;
+  hasEnglishLyrics?: boolean;
 }
 
 export interface ModeEligibilityConfig {
@@ -72,6 +73,7 @@ export function getSongCapabilities(song: SongLike | null | undefined): SongCapa
   return {
     hasAudio,
     hasHook,
+    hasEnglishLyrics: /[a-z]/i.test(song.lyricsFull || song.lyrics_full || ""),
     hasLyricsIntro: hasNonEmptyText(song.lyricsIntro) || hasNonEmptyText(song.lyrics_intro),
     hasLyricsChorus: hasNonEmptyText(song.lyricsChorus) || hasNonEmptyText(song.lyrics_chorus),
     hasLyricsFull: hasNonEmptyText(song.lyricsFull) || hasNonEmptyText(song.lyrics_full),
@@ -115,7 +117,7 @@ export function isSongEligibleForMode(
       return caps.hasLyricsChorus;
     }
     case "translated-lyrics":
-      return caps.hasLyricsFull;
+      return caps.hasLyricsFull && !caps.hasEnglishLyrics;
     case "audio-slice": {
       const region = config.sliceRandomRegion || "hook";
       return region === "entire_song" ? caps.hasAudio : caps.hasHook;
@@ -175,6 +177,7 @@ export function getIneligibleReasonForMode(
       return "ไม่มีเนื้อเพลงท่อนฮุก (Chorus)";
     }
     case "translated-lyrics":
+      if (caps.hasEnglishLyrics) return "มีเนื้อร้องภาษาอังกฤษ";
       return "ไม่มีเนื้อเพลงเต็มสำหรับโหมดแปลเพลง";
     case "audio-slice":
     case "buzzer": {

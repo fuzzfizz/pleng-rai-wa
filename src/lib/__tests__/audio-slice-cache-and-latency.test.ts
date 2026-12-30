@@ -88,9 +88,9 @@ describe("Audio Slice LRU Cache & Progressive Latency Optimizations", () => {
       });
       globalThis.fetch = fetchMock as any;
 
-      // Request 1: step 1 (0.1s)
+      // Request 1: step 1 (1s)
       const req1 = new NextRequest(
-        "http://localhost:3000/api/audio/slice?id=song-cache-001&start=15&duration=0.1"
+        "http://localhost:3000/api/audio/slice?id=song-cache-001&start=15&duration=1"
       );
       const res1 = await audioSliceGet(req1);
       expect(res1.status).toBe(200);
@@ -99,19 +99,19 @@ describe("Audio Slice LRU Cache & Progressive Latency Optimizations", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(sliceMp3Buffer).toHaveBeenCalledTimes(1);
 
-      // Request 2: step 2 (0.5s) -> hits songMetaCache and fullAudioCache!
+      // Request 2: step 2 (2s) -> hits songMetaCache and fullAudioCache!
       const req2 = new NextRequest(
-        "http://localhost:3000/api/audio/slice?id=song-cache-001&start=15&duration=0.5"
+        "http://localhost:3000/api/audio/slice?id=song-cache-001&start=15&duration=2"
       );
       const res2 = await audioSliceGet(req2);
       expect(res2.status).toBe(200);
       expect(getSongById).toHaveBeenCalledTimes(1); // NOT called again
       expect(fetchMock).toHaveBeenCalledTimes(1); // Full MP3 NOT re-downloaded
-      expect(sliceMp3Buffer).toHaveBeenCalledTimes(2); // Sliced for 0.5s
+      expect(sliceMp3Buffer).toHaveBeenCalledTimes(2); // Sliced for 2s
 
-      // Request 3: replay step 2 (0.5s) -> hits slicedAudioCache (<1ms), skips slicer too!
+      // Request 3: replay step 2 (2s) -> hits slicedAudioCache (<1ms), skips slicer too!
       const req3 = new NextRequest(
-        "http://localhost:3000/api/audio/slice?id=song-cache-001&start=15&duration=0.5"
+        "http://localhost:3000/api/audio/slice?id=song-cache-001&start=15&duration=2"
       );
       const res3 = await audioSliceGet(req3);
       expect(res3.status).toBe(200);
@@ -131,10 +131,10 @@ describe("Audio Slice LRU Cache & Progressive Latency Optimizations", () => {
       globalThis.fetch = fetchMock as any;
 
       const reqA = new NextRequest(
-        "http://localhost:3000/api/audio/slice?id=song-cache-001&start=15&duration=0.1"
+        "http://localhost:3000/api/audio/slice?id=song-cache-001&start=15&duration=1"
       );
       const reqB = new NextRequest(
-        "http://localhost:3000/api/audio/slice?id=song-cache-001&start=15&duration=0.5"
+        "http://localhost:3000/api/audio/slice?id=song-cache-001&start=15&duration=2"
       );
 
       // Fire reqA first so songMetaCache warms up, or fire both concurrently
@@ -169,10 +169,13 @@ describe("Audio Slice LRU Cache & Progressive Latency Optimizations", () => {
       playerCount: 2,
     };
 
-    it("skips RoomService.getRoomByCode when RoomStateStore already has question_active state", async () => {
+    it("checks the shared pause clock even with a warm local round", async () => {
+      vi.mocked(RoomService.getRoomByCode).mockResolvedValue({
+        status: "question_active", settings,
+      });
       RoomStateStore.initRound("FAST01", 1, mockSong, settings, {
         sliceStartSec: 15,
-        sliceDurationSec: 0.1,
+        sliceDurationSec: 1,
       });
 
       const req = new NextRequest("http://localhost:3000/api/room/FAST01/slice-step", {
@@ -188,11 +191,19 @@ describe("Audio Slice LRU Cache & Progressive Latency Optimizations", () => {
       expect(res.status).toBe(200);
       expect(data.success).toBe(true);
       expect(data.step).toBe(2);
-      expect(data.durationSec).toBe(0.5);
+      expect(data.durationSec).toBe(2);
       expect(data.points).toBe(80);
-      expect(data.sliceUrl).toBe("/api/audio/slice?id=song-cache-001&start=15&duration=0.5");
-      // Fast path: did NOT hit DB!
-      expect(RoomService.getRoomByCode).not.toHaveBeenCalled();
+      expect(data.sliceUrl).toBe("/api/audio/slice?id=song-cache-001&start=15&duration=2");
+      expect(RoomService.getRoomByCode).toHaveBeenCalledTimes(1);
+      vi.mocked(RoomService.getRoomByCode).mockResolvedValue({
+        status: "question_active",
+        settings: { ...settings, round_state: { pausedAt: new Date().toISOString() } },
+      });
+      const staleRequest = new NextRequest(req.url, {
+        method: "POST", body: JSON.stringify({ playerId: "p1" }),
+      });
+      const paused = await sliceStepPost(staleRequest, { params: Promise.resolve({ code: "FAST01" }) });
+      expect(paused.status).toBe(409);
     });
 
     it("falls back to RoomService.getRoomByCode when in-memory state is missing", async () => {
@@ -209,7 +220,7 @@ describe("Audio Slice LRU Cache & Progressive Latency Optimizations", () => {
             roundStatus: "question_active",
             gameMode: "audio-slice",
             sliceStartSec: 15,
-            sliceDurationSec: 0.1,
+            sliceDurationSec: 1,
             scores: {},
             excludedPlayerIds: [],
           },
@@ -236,10 +247,10 @@ describe("Audio Slice LRU Cache & Progressive Latency Optimizations", () => {
   describe("buildProgressiveSliceUrl helper", () => {
     it("preserves id and start params while updating duration", () => {
       expect(
-        buildProgressiveSliceUrl("/api/audio/slice?id=song-1&start=45&duration=0.1", 0.5)
-      ).toBe("/api/audio/slice?id=song-1&start=45&duration=0.5");
-      expect(buildProgressiveSliceUrl("/audio/direct.mp3", 0.5)).toBeNull();
-      expect(buildProgressiveSliceUrl(null, 0.5)).toBeNull();
+        buildProgressiveSliceUrl("/api/audio/slice?id=song-1&start=45&duration=1", 2)
+      ).toBe("/api/audio/slice?id=song-1&start=45&duration=2");
+      expect(buildProgressiveSliceUrl("/audio/direct.mp3", 2)).toBeNull();
+      expect(buildProgressiveSliceUrl(null, 2)).toBeNull();
     });
   });
 });

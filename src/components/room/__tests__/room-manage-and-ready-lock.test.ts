@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CREATE_MAX_PLAYERS_OPTIONS } from "@/app/page";
+import { CREATE_MAX_PLAYERS_OPTIONS } from "@/app/home-settings";
 import { MAX_PLAYERS_OPTIONS as MODAL_MAX_PLAYERS_OPTIONS } from "../room-manage-modal";
 import {
   MAX_PLAYERS_OPTIONS as HOST_SETTINGS_MAX_PLAYERS_OPTIONS,

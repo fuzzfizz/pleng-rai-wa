@@ -1,3 +1,4 @@
+import { pausedResponse } from "@/lib/room-pause";
 // ==========================================
 // เพลงไรวะ (Pleng-Rai-Wa) - Answer Submission Route
 // Buzzer holder authorization, fuzzy answer checking & multi-chance scoring
@@ -96,11 +97,13 @@ export async function POST(
     const cleanAnswerText = answerText.trim();
 
     const room = await RoomService.getRoomByCode(cleanCode);
+    if (room?.settings?.round_state?.pausedAt) return pausedResponse();
     // Ensure active round state is rehydrated in case this is a fresh serverless instance
     const currentRoundState = room
       ? await RoomStateStore.ensureRoundState(cleanCode, room)
       : RoomStateStore.getRoomRoundState(cleanCode);
 
+    if (!room && currentRoundState?.pausedAt) return pausedResponse();
     if (!room && !currentRoundState) {
       return NextResponse.json(
         { success: false, error: "ไม่พบห้องนี้ในระบบ" },

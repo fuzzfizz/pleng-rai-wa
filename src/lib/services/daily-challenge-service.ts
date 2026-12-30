@@ -7,7 +7,7 @@ import { supabase, getServiceSupabase } from "@/lib/supabase";
 import { SongService } from "@/lib/services/song-service";
 import { DEMO_SONGS } from "@/lib/constants/demo-songs";
 import { getSongCapabilities } from "@/lib/song-eligibility";
-import { calculateSliceStart, type SongHookMetadata } from "@/lib/audio-slice-utils";
+import { calculateSliceStart, MAX_PROGRESSIVE_DURATION, type SongHookMetadata } from "@/lib/audio-slice-utils";
 import { isRedisAvailable, getRedisClient } from "@/lib/services/redis-service";
 import { createServerClient } from "@supabase/ssr";
 import type { Song, DailyAttempt, DailyUserStats } from "@/types";
@@ -255,7 +255,7 @@ export function getDailySliceStart(song: SongHookMetadata, dateStr: string): num
   const songId = (song as any).id || (song as any).title || "song";
   const seed = hashStringToSeed(`pleng-rai-wa-daily-slice-${dateStr}-${songId}`);
   const randFn = seedToRandom(seed);
-  return calculateSliceStart(song, 0.1, randFn);
+  return calculateSliceStart(song, MAX_PROGRESSIVE_DURATION, randFn);
 }
 
 /**
@@ -274,21 +274,19 @@ export async function getDailySongForDate(dateStr: string): Promise<Song | null>
       if (customDbClient) {
         SongService.setDbClient(customDbClient);
       }
-      const fetched = await SongService.getSongs({ limit: 1000 });
+      const fetched = await SongService.getSongs({ limit: 1000, readyOnly: true });
       if (Array.isArray(fetched) && fetched.length > 0) {
         pool = fetched;
       }
     } catch {
-      // Fallback to DEMO_SONGS if database query fails
+      return null;
     } finally {
       if (customDbClient) {
         SongService.resetDbClient();
       }
     }
 
-    if (pool.length === 0) {
-      pool = DEMO_SONGS;
-    }
+    if (pool.length === 0) return null;
   }
 
   // Only consider songs that have playable audio for daily audio challenge
@@ -296,7 +294,7 @@ export async function getDailySongForDate(dateStr: string): Promise<Song | null>
   if (audioPool.length > 0) {
     pool = audioPool;
   } else if (!songPoolOverride) {
-    pool = DEMO_SONGS.filter((s) => getSongCapabilities(s).hasAudio);
+    return null;
   }
 
   if (pool.length === 0) {
@@ -338,7 +336,7 @@ function mapAttemptFromRow(row: any): DailyAttempt {
     step: Number(row.step) || 1,
     score: Number(row.score) || 0,
     guesses,
-    completedAt: row.completed_at || row.created_at || new Date().toISOString(),
+    completedAt: row.completed_at === null ? "" : row.completed_at || row.created_at || new Date().toISOString(),
   };
 }
 
@@ -350,7 +348,7 @@ function mapAttemptToRow(attempt: DailyAttempt) {
     step: attempt.step,
     score: attempt.score,
     guesses: attempt.guesses || [],
-    completed_at: attempt.completedAt,
+    completed_at: attempt.completedAt || null,
   };
 }
 
@@ -362,7 +360,7 @@ function saveToInMemory(userId: string, attempt: DailyAttempt): void {
 }
 
 /**
- * Retrieves a user's completed daily attempt for a given date.
+ * Retrieves the current or completed daily attempt for a given date.
  * Queries Supabase `user_daily_attempts` first, falling back to Redis and in-memory store.
  */
 export async function getUserDailyAttempt(
@@ -430,16 +428,39 @@ export async function saveUserDailyAttempt(
   userId: string,
   attempt: DailyAttempt
 ): Promise<DailyAttempt> {
-  const normalizedAttempt: DailyAttempt = {
+  let normalizedAttempt: DailyAttempt = {
     ...attempt,
     userId,
     completedAt: attempt.completedAt || new Date().toISOString(),
   };
 
-  // 1. Always save in-memory
+  // The first completed result wins, including concurrent submissions.
+  if (isSupabaseConfigured()) {
+    try {
+      const client = getDbClient();
+      const row = mapAttemptToRow(normalizedAttempt);
+      const { error } = await client
+        .from("user_daily_attempts")
+        .upsert(row, { onConflict: "user_id,date", ignoreDuplicates: true });
+      if (error) throw error;
+      const saved = await getUserDailyAttempt(userId, attempt.date);
+      if (saved) normalizedAttempt = saved;
+    } catch (err) {
+      console.warn(
+        "[DailyChallengeService] Failed to upsert to Supabase, using cache:",
+        err
+      );
+    }
+  }
+
+  if (!isSupabaseConfigured()) {
+    const existing = inMemoryAttempts.get(userId)?.get(attempt.date);
+    if (existing) return existing;
+  }
+  // Cache the persisted result.
   saveToInMemory(userId, normalizedAttempt);
 
-  // 2. Save in Redis
+  // Save in Redis
   if (isRedisAvailable()) {
     try {
       const redis = getRedisClient();
@@ -453,23 +474,31 @@ export async function saveUserDailyAttempt(
     }
   }
 
-  // 3. Save to Supabase user_daily_attempts if configured
-  if (isSupabaseConfigured()) {
-    try {
-      const client = getDbClient();
-      const row = mapAttemptToRow(normalizedAttempt);
-      await client
-        .from("user_daily_attempts")
-        .upsert(row, { onConflict: "user_id,date" });
-    } catch (err) {
-      console.warn(
-        "[DailyChallengeService] Failed to upsert to Supabase, stored in memory/Redis:",
-        err
-      );
-    }
-  }
-
   return normalizedAttempt;
+}
+
+// Compare-and-set prevents two tabs from advancing the same turn or changing a final result.
+export async function saveDailyTurn(attempt: DailyAttempt, expectedStep: number): Promise<boolean> {
+  if (isSupabaseConfigured()) {
+    const table = getDbClient().from("user_daily_attempts");
+    const row = mapAttemptToRow(attempt);
+    const query = expectedStep === 1
+      ? table.insert(row)
+      : table.update(row)
+          .eq("user_id", attempt.userId)
+          .eq("date", attempt.date)
+          .eq("step", expectedStep)
+          .is("completed_at", null);
+    const { data, error } = await query.select("step");
+    if (error?.code === "23505") return false;
+    if (error) throw error;
+    if (!data?.length) return false;
+  } else {
+    const saved = inMemoryAttempts.get(attempt.userId)?.get(attempt.date);
+    if (saved?.completedAt || (saved?.step ?? 1) !== expectedStep) return false;
+  }
+  saveToInMemory(attempt.userId, attempt);
+  return true;
 }
 
 /**
@@ -522,7 +551,7 @@ export async function getAllUserAttempts(userId: string): Promise<DailyAttempt[]
     } catch {}
   }
 
-  return Array.from(attemptsMap.values());
+  return Array.from(attemptsMap.values()).filter(attempt => attempt.completedAt);
 }
 
 /**
@@ -739,6 +768,7 @@ export class DailyChallengeService {
   static getDailySliceStart = getDailySliceStart;
   static getDailySongForDate = getDailySongForDate;
   static getUserDailyAttempt = getUserDailyAttempt;
+  static saveDailyTurn = saveDailyTurn;
   static saveUserDailyAttempt = saveUserDailyAttempt;
   static getAllUserAttempts = getAllUserAttempts;
   static calculateDailyStats = calculateDailyStats;

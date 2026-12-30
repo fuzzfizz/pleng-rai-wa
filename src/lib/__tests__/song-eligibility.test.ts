@@ -16,7 +16,7 @@ describe("song-eligibility", () => {
     hookEndSec: 75,
     lyricsIntro: "intro line",
     lyricsChorus: "chorus line",
-    lyricsFull: "full lyrics",
+    lyricsFull: "เพลงภาษาไทย",
   };
 
   it("detects capabilities for both camelCase and snake_case fields", () => {
@@ -26,6 +26,7 @@ describe("song-eligibility", () => {
       hasLyricsIntro: true,
       hasLyricsChorus: true,
       hasLyricsFull: true,
+      hasEnglishLyrics: false,
     });
 
     expect(
@@ -42,6 +43,7 @@ describe("song-eligibility", () => {
       hasLyricsIntro: false,
       hasLyricsChorus: true,
       hasLyricsFull: false,
+      hasEnglishLyrics: false,
     });
   });
 
@@ -53,6 +55,10 @@ describe("song-eligibility", () => {
   });
 
   it("checks translated-lyrics requires lyricsFull", () => {
+    const mixed = { ...fullSong, lyricsFull: "ทดสอบ English" };
+    expect(isSongEligibleForMode(mixed, { gameMode: "translated-lyrics" })).toBe(false);
+    expect(isSongEligibleForMode(getSongCapabilities(mixed), { gameMode: "translated-lyrics" })).toBe(false);
+    expect(isSongEligibleForMode(mixed, { gameMode: "ai-lyrics", lyricsType: "full" })).toBe(true);
     const noFull = { ...fullSong, lyricsFull: "   " };
     expect(isSongEligibleForMode(noFull, { gameMode: "translated-lyrics" })).toBe(false);
     expect(isSongEligibleForMode(fullSong, { gameMode: "translated-lyrics" })).toBe(true);

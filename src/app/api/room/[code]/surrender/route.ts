@@ -1,3 +1,4 @@
+import { pausedResponse } from "@/lib/room-pause";
 // ==========================================
 // เพลงไรวะ (Pleng-Rai-Wa) - Surrender Round API Route
 // Player surrenders the active round without score penalty.
@@ -27,8 +28,10 @@ export async function POST(
 
     const cleanCode = code.trim().toUpperCase();
     const room = await RoomService.getRoomByCode(cleanCode);
+    if (room?.settings?.round_state?.pausedAt) return pausedResponse();
     const inMemoryState = RoomStateStore.getRoomRoundState(cleanCode);
 
+    if (!room && inMemoryState?.pausedAt) return pausedResponse();
     if (!room && !inMemoryState) {
       return NextResponse.json(
         { success: false, error: "ไม่พบห้องนี้ในระบบ" },

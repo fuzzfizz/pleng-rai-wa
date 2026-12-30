@@ -6,12 +6,14 @@
 import type { ProgressiveSliceStep } from "@/types";
 
 export const PROGRESSIVE_SLICE_STEPS: readonly ProgressiveSliceStep[] = [
-  { step: 1, durationSec: 0.1, points: 100, label: "0.1s" },
-  { step: 2, durationSec: 0.5, points: 80, label: "0.5s" },
-  { step: 3, durationSec: 1.0, points: 60, label: "1.0s" },
-  { step: 4, durationSec: 2.0, points: 40, label: "2.0s" },
-  { step: 5, durationSec: 4.0, points: 20, label: "4.0s" },
+  { step: 1, durationSec: 1, points: 100, label: "1s" },
+  { step: 2, durationSec: 2, points: 80, label: "2s" },
+  { step: 3, durationSec: 3, points: 60, label: "3s" },
+  { step: 4, durationSec: 4, points: 40, label: "4s" },
+  { step: 5, durationSec: 5, points: 20, label: "5s" },
 ] as const;
+
+export const MAX_PROGRESSIVE_DURATION = PROGRESSIVE_SLICE_STEPS[PROGRESSIVE_SLICE_STEPS.length - 1].durationSec;
 
 /**
  * Returns the ProgressiveSliceStep configuration for a given step number (1..5).
@@ -85,14 +87,12 @@ export function calculateSliceStart(
         ? song.durationSec
         : 180;
 
-    const minStart = Math.max(5.0, Math.round(totalDuration * 0.15 * 10) / 10);
-    const maxStart = Math.min(
-      Math.max(minStart, totalDuration - safeDuration - 5.0),
-      Math.round(totalDuration * 0.90 * 10) / 10
-    );
+    const minStart = totalDuration <= 210 ? 5 : 15;
+    const endBuffer = totalDuration <= 210 ? 15 : 20;
+    const maxStart = Math.floor((totalDuration - endBuffer - safeDuration) * 10) / 10;
 
     if (maxStart <= minStart) {
-      return Math.round(Math.min(minStart, Math.max(0, totalDuration - safeDuration)) * 10) / 10;
+      return Math.min(minStart, Math.max(0, totalDuration - safeDuration));
     }
 
     const rand = typeof randomFn === "function" ? randomFn() : Math.random();

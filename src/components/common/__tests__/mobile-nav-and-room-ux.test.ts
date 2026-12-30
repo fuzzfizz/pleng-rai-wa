@@ -34,8 +34,8 @@ import {
   resolveRoomViewMode,
   buildRoomUrl,
   shouldAutoJoinRoom,
-} from "@/app/room/[code]/page";
-import { getRoomCodePlaceholder } from "@/app/page";
+} from "@/app/room/[code]/room-screen";
+import { getRoomCodePlaceholder } from "@/app/home-settings";
 import * as useAuthHook from "@/hooks/use-auth";
 import type { Player, RoomSettings } from "@/types";
 

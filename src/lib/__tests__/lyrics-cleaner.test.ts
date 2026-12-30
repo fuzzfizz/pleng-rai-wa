@@ -1,5 +1,22 @@
 import { describe, it, expect } from "vitest";
-import { cleanLyricsForGame, extractIntroLyrics } from "@/lib/lyrics-cleaner";
+import { cleanLyricsForGame, extractIntroLyrics, hasVocalLyrics, isInstrumentalVersion } from "@/lib/lyrics-cleaner";
+
+it("detects explicitly instrumental versions even when the original has lyrics", () => {
+  expect(isInstrumentalVersion("Example", "Example (Instrumental)")).toBe(true);
+  expect(isInstrumentalVersion("เพลงบรรเลง")).toBe(true);
+  expect(isInstrumentalVersion("Example")).toBe(false);
+});
+
+describe("hasVocalLyrics", () => {
+  it("rejects missing sections, credits, and instrumental markers", () => {
+    expect(hasVocalLyrics(null, undefined, "  ")).toBe(false);
+    expect(hasVocalLyrics("Artist: Sample\n[Instrumental]", "(บรรเลง)", "♪")).toBe(false);
+  });
+
+  it("accepts a vocal excerpt even if the full text is unavailable", () => {
+    expect(hasVocalLyrics(undefined, "[Intro]\nคำร้องตัวอย่าง")).toBe(true);
+  });
+});
 
 describe("cleanLyricsForGame utility", () => {
   it("handles null, undefined, or empty string gracefully", () => {
