@@ -36,6 +36,7 @@ import { buildRoomJoinUrl } from "./qr-code-modal";
 import { PROGRESSIVE_SLICE_STEPS } from "@/lib/audio-slice-utils";
 import { formatWrongGuessMessage, RESUME_AUDIO_CUE } from "./wrong-guess-banner";
 import { PodiumView, getSortedPodiumPlayers } from "./podium-view";
+import { VinylRecord } from "@/components/common/vinyl-record";
 import { RoomPause, useQuestionCountdown } from "./room-pause";
 import { TranslatedLyricsTeleprompter } from "./translated-lyrics-teleprompter";
 import { getMasterVolume, isMasterMuted, subscribeMasterVolume } from "@/lib/audio-volume";
@@ -112,6 +113,7 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [buzzerSecondsLeft, setBuzzerSecondsLeft] = useState(10);
   const isPaused = Boolean(roomRealtime.pausedAt);
+  const [isSlicePlaying, setIsSlicePlaying] = useState(false);
   const [tvAudioTime, setTvAudioTime] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -286,9 +288,6 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
   // Formatted spaced room code: e.g. "A B C 1 2 3"
   const spacedRoomCode = cleanCode.split("").join(" ");
 
-  // 12 Visualizer bar heights for animated audio wave
-  const visualizerWaveHeights = [35, 70, 50, 95, 60, 100, 85, 90, 55, 80, 45, 65];
-
   return (
     <div className="relative min-h-screen w-full bg-stone-950 text-stone-100 flex flex-col p-4 sm:p-6 lg:p-8 select-none overflow-x-hidden selection:bg-amber-500 selection:text-stone-950">
       {/* Hidden audio element for TV speakers */}
@@ -305,8 +304,13 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
           preload="auto"
           playsInline
           loop={false}
+          onPlaying={() => setIsSlicePlaying(true)}
+          onPause={() => setIsSlicePlaying(false)}
+          onWaiting={() => setIsSlicePlaying(false)}
+          onError={() => setIsSlicePlaying(false)}
           onTimeUpdate={(e) => setTvAudioTime(e.currentTarget.currentTime)}
           onEnded={() => {
+            setIsSlicePlaying(false);
             if (audioRef.current) {
               audioRef.current.currentTime = 0;
             }
@@ -513,28 +517,14 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
                 </div>
               )}
 
-              {/* Large Animated Audio Wave Visualizer */}
-              <div className="flex items-center justify-center gap-2 sm:gap-3.5 my-8 sm:my-12 h-36 sm:h-48 px-4">
-                {visualizerWaveHeights.map((targetHeight, idx) => {
-                  return (
-                    <div
-                      key={idx}
-                      style={{
-                        height: isAudioPlaying ? `${targetHeight}%` : "20%",
-                        animationDuration: `${0.6 + (idx % 4) * 0.2}s`,
-                      }}
-                      className={`w-3 sm:w-4 md:w-5 rounded-full transition-all duration-300 ${
-                        isAudioPlaying
-                          ? "bg-gradient-to-t from-amber-600 via-amber-500 to-amber-300 shadow-[0_0_20px_rgba(245,158,11,0.5)] animate-pulse"
-                          : "bg-stone-800"
-                      }`}
-                    />
-                  );
-                })}
-              </div>
+              {(gameMode === "audio-slice" || gameMode === "buzzer") && (
+                <div className="my-8 flex justify-center sm:my-12">
+                  <VinylRecord tv playing={isSlicePlaying && !isPaused} />
+                </div>
+              )}
 
               {/* Live Audio Slice Countdown for TV view */}
-              {isAudioPlaying && activeQuestion?.sliceUrl && (
+              {isSlicePlaying && !isPaused && activeQuestion?.sliceUrl && (
                 <div className="flex flex-col items-center gap-2 -mt-4 mb-6 px-6 py-3 rounded-2xl bg-stone-900/90 border border-amber-500/40 shadow-[0_0_25px_rgba(245,158,11,0.25)] animate-in fade-in duration-200">
                   <span className="text-lg sm:text-2xl font-black font-mono text-amber-300 flex items-center gap-2">
                     <Volume2 className="w-6 h-6 text-amber-400 animate-pulse" />

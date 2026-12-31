@@ -8,6 +8,8 @@
 
 import React, { useState, useEffect, useRef, Suspense, useMemo } from "react";
 import Link from "next/link";
+import { VinylRecord } from "@/components/common/vinyl-record";
+import { useAnswerViewport } from "@/hooks/use-answer-viewport";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   Play,
@@ -21,7 +23,6 @@ import {
   HelpCircle,
   CheckCircle2,
   XCircle,
-  Disc3,
   Share2,
   Copy,
   Check,
@@ -188,7 +189,7 @@ export function DailyLoadingSkeleton(): React.JSX.Element {
   return (
     <div className="min-h-screen bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col w-full max-w-full overflow-x-hidden">
       {/* Top Bar Skeleton */}
-      <header className="border-b border-stone-200 dark:border-stone-800/80 bg-white/70 dark:bg-stone-900/60 backdrop-blur-md px-4 sm:px-8 py-3 sticky top-0 z-30 flex items-center justify-between">
+      <header className="border-b border-stone-200 dark:border-stone-800/80 bg-white/70 dark:bg-stone-900/60 backdrop-blur-md px-4 sm:px-8 py-3 [position:var(--answer-header-position,sticky)] top-0 z-30 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-stone-200 dark:bg-stone-800 animate-pulse" />
           <div className="h-6 w-36 rounded-lg bg-stone-200 dark:bg-stone-800 animate-pulse" />
@@ -222,7 +223,7 @@ export function MemberExclusiveLandingCard({
   return (
     <div className="min-h-screen bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col w-full max-w-full overflow-x-hidden">
       {/* Top Bar */}
-      <header className="border-b border-stone-200 dark:border-stone-800/80 bg-white/70 dark:bg-stone-900/60 backdrop-blur-md px-4 sm:px-8 py-3 sticky top-0 z-30 flex items-center justify-between">
+      <header className="border-b border-stone-200 dark:border-stone-800/80 bg-white/70 dark:bg-stone-900/60 backdrop-blur-md px-4 sm:px-8 py-3 [position:var(--answer-header-position,sticky)] top-0 z-30 flex items-center justify-between">
         <Link
           href="/"
           className="inline-flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white transition-colors"
@@ -876,6 +877,9 @@ export function DailyGameplayContent({
 
   // Audio Playback State
   const [isPlayingSlice, setIsPlayingSlice] = useState(false);
+  const [isSlicePending, setIsSlicePending] = useState(false);
+  const answerRef = useRef<HTMLInputElement>(null);
+  useAnswerViewport(answerRef);
   const [isMuted, setIsMuted] = useState(isMasterMuted());
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const sliceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -963,6 +967,7 @@ export function DailyGameplayContent({
     }
     setIsPlayingSlice(false);
     setIsFullPlaying(false);
+    setIsSlicePending(false);
 
     fetch(`/api/daily?date=${currentDate}`)
       .then(async (res) => {
@@ -1024,6 +1029,7 @@ export function DailyGameplayContent({
       audioRef.current = null;
     }
     setIsPlayingSlice(false);
+    setIsSlicePending(false);
   };
 
   // Play audio slice for duration
@@ -1039,29 +1045,25 @@ export function DailyGameplayContent({
       audio.volume = getMasterVolume();
       audio.muted = isMasterMuted();
       audioRef.current = audio;
-      setIsPlayingSlice(true);
-
-      audio.onended = () => {
-        setIsPlayingSlice(false);
+      setIsSlicePending(true);
+      const finish = () => {
+        if (audioRef.current === audio) stopSliceAudio();
       };
-
-      audio.onerror = () => {
-        setIsPlayingSlice(false);
+      audio.onplaying = () => {
+        if (audioRef.current !== audio) return;
+        setIsPlayingSlice(true);
+        if (sliceTimeoutRef.current) clearTimeout(sliceTimeoutRef.current);
+        sliceTimeoutRef.current = setTimeout(finish, Math.max(0, duration - audio.currentTime) * 1000 + 250);
       };
-
-      audio.play().catch(() => {
+      audio.onwaiting = () => {
+        if (audioRef.current !== audio) return;
         setIsPlayingSlice(false);
-      });
-
-      // Strict timeout guarantee for precise Heardle slice
-      sliceTimeoutRef.current = setTimeout(() => {
-        if (audioRef.current === audio) {
-          audio.pause();
-          setIsPlayingSlice(false);
-        }
-      }, duration * 1000 + 250);
+        if (sliceTimeoutRef.current) clearTimeout(sliceTimeoutRef.current);
+      };
+      audio.onended = audio.onerror = audio.onpause = finish;
+      audio.play().catch(finish);
     } catch {
-      setIsPlayingSlice(false);
+      stopSliceAudio();
     }
   };
 
@@ -1152,14 +1154,19 @@ export function DailyGameplayContent({
       audio.muted = isMasterMuted();
       audio.ontimeupdate = () => setFullCurrentTime(audio.currentTime);
       audio.onloadedmetadata = () => setFullDuration(audio.duration);
-      audio.onended = () => setIsFullPlaying(false);
+      audio.onplaying = () => {
+        if (fullAudioRef.current === audio) setIsFullPlaying(true);
+      };
+      audio.onpause = audio.onwaiting = audio.onended = audio.onerror = () => {
+        if (fullAudioRef.current === audio) setIsFullPlaying(false);
+      };
       fullAudioRef.current = audio;
     }
 
-    fullAudioRef.current
-      .play()
-      .then(() => setIsFullPlaying(true))
-      .catch(() => setIsFullPlaying(false));
+    const audio = fullAudioRef.current;
+    audio.play().catch(() => {
+      if (fullAudioRef.current === audio) setIsFullPlaying(false);
+    });
   };
 
   const handleFullSeek = (sec: number) => {
@@ -1220,7 +1227,7 @@ export function DailyGameplayContent({
   return (
     <div className="min-h-screen bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col w-full max-w-full overflow-x-hidden">
       {/* Top Navigation Bar */}
-      <header className="border-b border-stone-200 dark:border-stone-800/80 bg-white/80 dark:bg-stone-900/70 backdrop-blur-md px-3 sm:px-6 py-2.5 sm:py-3 sticky top-0 z-30 flex items-center justify-between w-full max-w-full">
+      <header className="border-b border-stone-200 dark:border-stone-800/80 bg-white/80 dark:bg-stone-900/70 backdrop-blur-md px-3 sm:px-6 py-2.5 sm:py-3 [position:var(--answer-header-position,sticky)] top-0 z-30 flex items-center justify-between w-full max-w-full">
         {/* Left: Home link & Date badge with navigation */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink">
           <Link
@@ -1399,21 +1406,7 @@ export function DailyGameplayContent({
             {/* Vinyl Disc & Revealed Song Card */}
             {revealedSong && (
               <div className="w-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-3xl p-5 sm:p-6 shadow-lg flex flex-col sm:flex-row items-center gap-5">
-                {/* Spinning Vinyl Disc */}
-                <div
-                  className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-stone-950 border-4 border-stone-700 shadow-xl relative flex items-center justify-center shrink-0 select-none animate-[spin_6s_linear_infinite] ${
-                    !isFullPlaying ? "[animation-play-state:paused]" : ""
-                  }`}
-                  aria-hidden="true"
-                >
-                  <div className="absolute inset-2 rounded-full border border-stone-800" />
-                  <div className="absolute inset-4 rounded-full border border-stone-800/80" />
-                  <div className="absolute inset-0 bg-gradient-to-tr from-white/10 via-transparent to-white/5 pointer-events-none" />
-                  <div className="w-9 h-9 rounded-full bg-amber-500 flex items-center justify-center shadow-md relative">
-                    <Disc3 className="w-5 h-5 text-stone-950" />
-                    <div className="absolute w-2 h-2 rounded-full bg-stone-950 shadow-inner" />
-                  </div>
-                </div>
+                <VinylRecord playing={isFullPlaying} />
 
                 {/* Song Meta & Audio Player */}
                 <div className="flex-1 min-w-0 text-center sm:text-left w-full">
@@ -1586,29 +1579,19 @@ export function DailyGameplayContent({
               <button
                 type="button"
                 onClick={() => handlePlaySlice()}
-                disabled={isPlayingSlice || isSubmittingGuess}
+                disabled={isSlicePending || isSubmittingGuess}
                 aria-label={`ฟัง ${currentStepConfig.durationSec}s`}
-                className={`w-32 h-32 sm:w-36 sm:h-36 rounded-full flex flex-col items-center justify-center gap-1.5 transition-transform duration-75 active:scale-95 touch-manipulation cursor-pointer ${
-                  isPlayingSlice
-                    ? "bg-amber-500 text-stone-950 scale-105 shadow-2xl shadow-amber-500/40 animate-pulse"
-                    : "bg-amber-500 hover:bg-amber-400 hover:scale-105 text-stone-950 shadow-lg shadow-amber-500/25"
-                }`}
+                className="flex items-center gap-3 rounded-full bg-amber-500 py-1 pl-1 pr-5 text-stone-950 shadow-lg transition-transform active:scale-95 enabled:hover:bg-amber-400 touch-manipulation"
               >
+                <VinylRecord playing={isPlayingSlice} />
                 {isPlayingSlice ? (
-                  <>
-                    <Volume2 className="w-10 h-10 animate-bounce text-stone-950" />
-                    <span className="text-xs font-bold font-mono">
-                      {`กำลังเล่น... (${currentStepConfig.durationSec}s)`}
-                    </span>
-                  </>
+                  <Volume2 className="size-5" />
                 ) : (
-                  <>
-                    <Play className="w-10 h-10 fill-current ml-1 text-stone-950" />
-                    <span className="text-xs font-bold font-mono">
-                      {`ฟัง ${currentStepConfig.durationSec}s`}
-                    </span>
-                  </>
+                  <Play className="size-5 fill-current" />
                 )}
+                <span className="text-sm font-bold tabular-nums">
+                  {`ฟัง ${currentStepConfig.durationSec}s`}
+                </span>
               </button>
 
               {/* Action Buttons: Advance Step & Surrender */}
@@ -1617,7 +1600,7 @@ export function DailyGameplayContent({
                   <button
                     type="button"
                     onClick={() => submitAction({ skip: true })}
-                    disabled={isPlayingSlice || isSubmittingGuess}
+                    disabled={isSlicePending || isSubmittingGuess}
                     className="w-full sm:w-auto px-4 py-2.5 rounded-2xl bg-white hover:bg-stone-50 dark:bg-stone-900 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-800 text-stone-800 dark:text-stone-200 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition shadow-xs cursor-pointer active:scale-95 disabled:opacity-50 min-h-[44px]"
                   >
                     <FastForward className="w-4 h-4 text-amber-500" />
@@ -1651,6 +1634,7 @@ export function DailyGameplayContent({
               <div className="relative">
                 <div className="flex gap-2">
                   <input
+                    ref={answerRef}
                     type="text"
                     value={userGuess}
                     onChange={(e) => handleInputChange(e.target.value)}
@@ -1661,7 +1645,7 @@ export function DailyGameplayContent({
                     }}
                     placeholder="พิมพ์ชื่อเพลงที่คิดว่าเป็น..."
                     disabled={isSubmittingGuess}
-                    className="flex-1 bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 rounded-2xl px-4 py-3 text-sm sm:text-base text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-stone-600 focus:outline-none focus:border-amber-500 transition min-h-[48px]"
+                    className="min-w-0 flex-1 bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 rounded-2xl px-3 sm:px-4 py-3 text-base text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-stone-600 focus:outline-none focus:border-amber-500 transition min-h-[48px]"
                   />
                   <button
                     type="button"
@@ -1679,7 +1663,10 @@ export function DailyGameplayContent({
 
                 {/* Autocomplete Suggestions Dropdown */}
                 {suggestions.length > 0 && (
-                  <div className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl p-1.5 shadow-2xl z-20 space-y-1 max-h-56 overflow-y-auto custom-scrollbar">
+                  <div
+                    style={{ maxHeight: "var(--answer-options-height, 14rem)" }}
+                    className="relative sm:absolute sm:left-0 sm:right-0 sm:top-full mt-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl p-1.5 shadow-2xl z-20 space-y-1 overflow-y-auto custom-scrollbar"
+                  >
                     {suggestions.map((song) => (
                       <button
                         key={song.id || song.title}
@@ -1694,7 +1681,7 @@ export function DailyGameplayContent({
                         <span className="font-semibold text-stone-900 dark:text-white truncate">
                           {song.title}
                         </span>
-                        <span className="text-stone-400 text-xs ml-2 shrink-0">
+                        <span className="max-w-[45%] truncate text-stone-400 text-xs ml-2 shrink-0">
                           {song.artist}
                         </span>
                       </button>

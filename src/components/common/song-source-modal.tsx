@@ -46,6 +46,7 @@ export const FALLBACK_GENRES: Genre[] = [
   { id: "9e9ab69c-9c32-448a-a582-56ec140dcfe2", nameTh: "ร็อค", nameEn: "Rock", slug: "rock", icon: "🎸" },
   { id: "5b412f36-2bcd-451b-8e52-46aaa488f86f", nameTh: "ป็อป", nameEn: "Pop", slug: "pop", icon: "🎤" },
   { id: "dcb99a1c-632e-4627-874e-3c1c68e01eff", nameTh: "ที-ป็อป", nameEn: "T-Pop", slug: "t-pop", icon: "✨" },
+  { id: "78775e15-0684-4561-a024-63f8c9791b7f", nameTh: "ฮิปฮอป / แร็ป", nameEn: "Hip-Hop / Rap", slug: "hip-hop", icon: "🎙️" },
   { id: "05232797-1b61-4a6d-ae5c-ae3efcdd3f71", nameTh: "อินดี้ / อัลเทอร์เนทีฟ", nameEn: "Indie / Alternative", slug: "indie-alt", icon: "🎧" },
   { id: "51a96d44-71fa-4bae-b6ec-e1254ab10d41", nameTh: "เพื่อชีวิต", nameEn: "Songs for Life", slug: "phua-cheewit", icon: "🪕" },
   { id: "107b4d65-ef56-41fc-bebe-361385a79b3b", nameTh: "ลูกทุ่ง / ลูกกรุง", nameEn: "Luk Thung", slug: "lukthung", icon: "🪗" },

@@ -23,7 +23,7 @@ export interface ExtractedSongMetadata {
   aliases: string[];
   /** Original release year (e.g. 2004) */
   releaseYear: number;
-  /** Genre slug: 'rock' | 'pop' | 'indie' | '90s' | 't-pop' | 'country-thai' | 'life' */
+  /** Genre slug from VALID_GENRE_SLUGS */
   genreSlug: string;
   /** Musical era: '80s' | '90s' | '2000s' | '2010s' | '2020s' */
   era: string;
@@ -62,6 +62,7 @@ export const VALID_GENRE_SLUGS = [
   "indie",
   "90s",
   "t-pop",
+  "hip-hop",
   "country-thai",
   "life",
 ] as const;
@@ -689,7 +690,9 @@ export async function heuristicExtractSongMetadata(
 
   // Guess genre based on query keywords
   let genreSlug: string = "";
-  if (/\b(rock|ร็อก|ร็อค)\b/i.test(text)) {
+  if (/\b(?:hip[ -]?hop|rap)\b|ฮิป\s*ฮอป|ฮิพ\s*ฮอพ|แร็ป|แร็พ/i.test(text)) {
+    genreSlug = "hip-hop";
+  } else if (/\b(rock|ร็อก|ร็อค)\b/i.test(text)) {
     genreSlug = "rock";
   } else if (/\b(indie|อินดี้)\b/i.test(text)) {
     genreSlug = "indie";
@@ -773,7 +776,7 @@ const SONG_METADATA_GEMINI_SCHEMA = {
     },
     genreSlug: {
       type: Type.STRING,
-      description: "Genre slug: rock, pop, indie, 90s, t-pop, country-thai, life. If songFound is false, MUST return empty string ''.",
+      description: `Genre slug: ${VALID_GENRE_SLUGS.join(", ")}. If songFound is false, MUST return empty string ''.`,
     },
     era: {
       type: Type.STRING,
@@ -839,7 +842,7 @@ export const BATCH_DISCOGRAPHY_GEMINI_SCHEMA = {
           releaseYear: { type: Type.INTEGER, description: "Release year as integer (e.g. 2003)" },
           genreSlug: {
             type: Type.STRING,
-            enum: ["rock", "pop", "indie", "90s", "t-pop", "country-thai", "life"],
+            enum: [...VALID_GENRE_SLUGS],
             description: "Genre slug",
           },
           era: {
@@ -1414,7 +1417,8 @@ User Request: "${prompt}"
 5. If no album or count is specified:
    - Provide the top 10-15 most famous songs of the artist.
 6. ZERO TOLERANCE for phonetic hallucinations or fabricated lyrics! Cross-verify authentic lyrics using web search. If exact verbatim opening or chorus hook lyrics are verified, provide them. If not 100% certain, return empty string "".
-7. Valid genreSlug MUST be one of: 'rock', 'pop', 'indie', '90s', 't-pop', 'country-thai', 'life'.
+7. Valid genreSlug MUST be one of: ${VALID_GENRE_SLUGS.join(", ")}.
+Use 'hip-hop' for hip-hop and rap tracks where rap is central to the song. A guest rap verse alone does not determine the genre.
 Use 't-pop' for Thai dance-pop and idol acts with a performance focus. Use 'pop' for mainstream Thai pop ballads and acoustic pop such as Whatcharawalee. Thai nationality, release date and popularity alone do not qualify a song for 't-pop'.
 8. Valid era MUST be one of: '80s', '90s', '2000s', '2010s', '2020s'.
 9. youtubeSearchQuery should be formatted cleanly as: "[Song Title] [Artist Name]".

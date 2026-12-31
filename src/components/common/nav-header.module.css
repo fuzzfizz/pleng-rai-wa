@@ -1,0 +1,8 @@
+.links {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .links { display: flex; }
+  .mobile { display: none; }
+}

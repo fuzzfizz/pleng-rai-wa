@@ -6,6 +6,7 @@
 // Fuse.js autocomplete song search, free-text input and instant keyboard handling
 // ==========================================
 
+import { useAnswerViewport } from "@/hooks/use-answer-viewport";
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { Search, Send, Clock, Sparkles, Loader2, Music, X } from "lucide-react";
 import { searchSongAutocomplete } from "@/lib/answer-checker";
@@ -60,6 +61,7 @@ export function AnswerModal({
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
+  useAnswerViewport(inputRef);
   const modalSuggestionsRef = useRef<(HTMLButtonElement | null)[]>([]);
   const lastTickedSecRef = useRef<number | null>(null);
   const timeoutTriggeredRef = useRef(false);
@@ -238,9 +240,10 @@ export function AnswerModal({
       inert={Boolean(pausedAt)}
       aria-modal="true"
       aria-labelledby="answer-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
+      style={{ top: "var(--answer-viewport-top, 0px)", height: "var(--answer-viewport-height, 100dvh)" }}
+      className="fixed inset-x-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
     >
-      <div className="relative w-full max-w-lg lg:max-w-2xl bg-stone-50 dark:bg-stone-900 border-2 border-amber-500/80 rounded-3xl p-6 sm:p-7 lg:p-8 shadow-2xl flex flex-col gap-4 text-stone-900 dark:text-stone-100 overflow-hidden">
+      <div className="relative max-h-full has-[input:focus]:gap-2 has-[input:focus]:p-3 w-full max-w-lg lg:max-w-2xl bg-stone-50 dark:bg-stone-900 border-2 border-amber-500/80 rounded-3xl p-6 sm:p-7 lg:p-8 shadow-2xl flex flex-col gap-4 text-stone-900 dark:text-stone-100 overflow-x-hidden overflow-y-auto overscroll-contain">
         {/* Subtle decorative glow */}
         <div
           aria-hidden="true"
@@ -383,7 +386,10 @@ export function AnswerModal({
 
               {/* Autocomplete Dropdown List */}
               {inputMode === "autocomplete" && suggestions.length > 0 && (
-                <div className="bg-white dark:bg-stone-950/95 border border-stone-200 dark:border-stone-800 rounded-2xl p-1.5 max-h-60 sm:max-h-72 overflow-y-auto space-y-1 shadow-2xl">
+                <div
+                  className="bg-white dark:bg-stone-950/95 border border-stone-200 dark:border-stone-800 rounded-2xl p-1.5 overflow-y-auto overscroll-contain space-y-1 shadow-2xl"
+                  style={{ maxHeight: "var(--answer-options-height, 15rem)" }}
+                >
                   {suggestions.map((song, idx) => {
                     const isHighlighted = idx === highlightedIndex;
                     return (

@@ -24,6 +24,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { AuthModal } from "@/components/auth/auth-modal";
 import { ProfileModal } from "@/components/auth/profile-modal";
 import { SettingsMenu } from "@/components/common/settings-menu";
+import styles from "./nav-header.module.css";
 import { soundEffects } from "@/lib/sound-effects";
 
 export interface NavHeaderProps {
@@ -115,12 +116,12 @@ export function NavHeader({
   return (
     <>
       <header
-        className={`w-full flex items-center justify-between z-20 transition-colors duration-200 py-2.5 sm:py-3.5 lg:py-5 lg:px-2 ${className}`}
+        className={`w-full min-w-0 flex items-center justify-between gap-1 z-20 transition-colors duration-200 py-2.5 sm:py-3.5 lg:py-5 lg:px-2 ${className}`}
       >
         {/* Brand Logo */}
         <Link
           href="/"
-          className="flex items-center gap-2 sm:gap-3 group cursor-pointer shrink-0"
+          className="flex items-center gap-2 sm:gap-3 group cursor-pointer min-w-0"
           title="เพลงไรวะ? (หน้าแรก)"
           aria-label="เพลงไรวะ? (หน้าแรก)"
           onClick={() => {
@@ -133,7 +134,7 @@ export function NavHeader({
             <Disc3 className="w-5.5 h-5.5 sm:w-6 sm:h-6 lg:w-7.5 lg:h-7.5 text-stone-950 animate-[spin_8s_linear_infinite]" />
           </div>
           {/* Brand Text: Hidden on mobile (< sm) so only the icon displays, avoiding any crowding */}
-          <div className="hidden sm:block">
+          <div className="hidden sm:block min-w-0 overflow-hidden">
             <div className="flex items-center gap-1.5">
               <span className="text-lg sm:text-2xl lg:text-3xl font-black tracking-tight text-stone-900 dark:text-stone-100 font-sans whitespace-nowrap group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
                 เพลงไรวะ?
@@ -147,7 +148,7 @@ export function NavHeader({
 
         {/* Center Navigation Links (Desktop) */}
         {showNavigationLinks && (
-          <nav className="hidden md:flex items-center gap-2 bg-stone-100/90 dark:bg-stone-900/80 border border-stone-200 dark:border-stone-800/80 px-3.5 py-1.5 lg:px-5 lg:py-2 rounded-full backdrop-blur-md shadow-sm">
+          <nav className={`${styles.links} shrink-0 items-center gap-1 xl:gap-2 bg-stone-100/90 dark:bg-stone-900/80 border border-stone-200 dark:border-stone-800/80 px-2 py-1.5 xl:px-5 xl:py-2 rounded-full backdrop-blur-md shadow-sm`}>
             {navLinks.map((link) => {
               const isActive =
                 pathname === link.href ||
@@ -157,7 +158,7 @@ export function NavHeader({
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`flex items-center gap-2 text-xs sm:text-sm lg:text-base font-semibold px-3.5 py-1.5 lg:px-5 lg:py-2.5 rounded-full transition-all cursor-pointer ${
+                  className={`flex items-center whitespace-nowrap gap-1.5 xl:gap-2 text-sm xl:text-base font-semibold px-2.5 py-2 xl:px-5 xl:py-2.5 rounded-full transition-all cursor-pointer ${
                     isActive
                       ? "bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 font-bold"
                       : "text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 hover:bg-stone-200/50 dark:hover:bg-stone-800/50"
@@ -177,7 +178,7 @@ export function NavHeader({
         )}
 
         {/* Right Auth Area & Settings Menu */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2.5 xl:gap-3.5 shrink-0">
           {/* Settings Menu (Theme & Master Volume) */}
           <SettingsMenu />
 
@@ -202,7 +203,7 @@ export function NavHeader({
                 <span className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9.5 lg:h-9.5 rounded-full bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-sm sm:text-base lg:text-lg shrink-0">
                   {profile.avatar || "🦊"}
                 </span>
-                <span className="hidden sm:inline font-semibold text-stone-800 dark:text-stone-200 max-w-[140px] lg:max-w-[200px] truncate">
+                <span className="hidden sm:inline font-semibold text-stone-800 dark:text-stone-200 max-w-[112px] xl:max-w-[176px] truncate">
                   {profile.displayName || "นักฟังเพลง"}
                 </span>
                 <ChevronDown
@@ -214,7 +215,7 @@ export function NavHeader({
 
               {/* User Dropdown Menu */}
               {isUserMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 sm:w-64 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl p-2 shadow-xl backdrop-blur-xl z-30 animate-in fade-in slide-in-from-top-2 duration-150">
+                <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-5rem)] sm:w-64 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl p-2 shadow-xl backdrop-blur-xl z-30 animate-in fade-in slide-in-from-top-2 duration-150">
                   <div className="px-3 py-2 border-b border-stone-200 dark:border-stone-800/80">
                     <p className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-white truncate flex items-center gap-1.5">
                       <span>{profile.avatar}</span>
@@ -268,11 +269,11 @@ export function NavHeader({
             <button
               type="button"
               onClick={() => handleOpenAuth("signin")}
-              className="flex items-center gap-1 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2.5 lg:px-6 lg:py-3.5 text-xs sm:text-sm lg:text-base font-bold rounded-full bg-white dark:bg-stone-900/90 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-800 text-stone-800 dark:text-stone-200 hover:text-amber-600 dark:hover:text-amber-400 transition-all shadow-sm cursor-pointer active:scale-95 min-h-[44px] lg:min-h-[52px] shrink-0"
+              className="flex items-center justify-center whitespace-nowrap gap-1 sm:gap-2 min-w-[44px] px-2 sm:px-4 py-1.5 sm:py-2.5 xl:px-6 xl:py-3.5 text-xs sm:text-sm xl:text-base font-bold rounded-full bg-white dark:bg-stone-900/90 hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-800 text-stone-800 dark:text-stone-200 hover:text-amber-600 dark:hover:text-amber-400 transition-all shadow-sm cursor-pointer active:scale-95 min-h-[44px] lg:min-h-[52px] shrink-0"
             >
               <LogIn className="w-4 h-4 lg:w-5 lg:h-5 text-amber-500 shrink-0" />
               <span className="hidden sm:inline">เข้าสู่ระบบ / สมัครสมาชิก</span>
-              <span className="sm:hidden">เข้าสู่ระบบ</span>
+              <span className="max-[339px]:sr-only sm:hidden">เข้าสู่ระบบ</span>
             </button>
           )}
 
@@ -281,7 +282,9 @@ export function NavHeader({
             <button
               type="button"
               onClick={() => setIsMobileNavOpen((prev) => !prev)}
-              className="md:hidden p-2 rounded-xl bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+              aria-expanded={isMobileNavOpen}
+              aria-controls="mobile-navigation"
+              className={`${styles.mobile} p-2 rounded-xl bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0`}
               title="เมนู"
             >
               {isMobileNavOpen ? (
@@ -296,8 +299,8 @@ export function NavHeader({
 
       {/* Mobile Navigation Drawer */}
       {showNavigationLinks && isMobileNavOpen && (
-        <div className="md:hidden w-full bg-white/95 dark:bg-stone-900/95 border border-stone-200 dark:border-stone-800 rounded-2xl p-3 my-2 z-20 backdrop-blur-xl shadow-lg animate-in fade-in slide-in-from-top-1">
-          <nav className="flex flex-col gap-1">
+        <div className={`${styles.mobile} w-full bg-white/95 dark:bg-stone-900/95 border border-stone-200 dark:border-stone-800 rounded-2xl p-3 my-2 z-20 backdrop-blur-xl shadow-lg animate-in fade-in slide-in-from-top-1`}>
+          <nav id="mobile-navigation" className="flex flex-col gap-1">
             {navLinks.map((link) => {
               const isActive =
                 pathname === link.href ||

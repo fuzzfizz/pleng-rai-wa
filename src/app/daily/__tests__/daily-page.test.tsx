@@ -271,6 +271,7 @@ describe("Daily Challenge Feature: Gameplay Screen (src/app/daily/page.tsx)", ()
 
       // Verify all 5 slice ladder steps with labels and points
       expect(html).toContain("ตอบถูกตอนนี้ได้ 100 แต้ม");
+      expect(html).toContain('data-playing="false"');
       expect(html).toContain("1s");
       expect(html).toContain("100 แต้ม");
 
@@ -476,6 +477,7 @@ describe("Daily Challenge Feature: Gameplay Screen (src/app/daily/page.tsx)", ()
 
       expect(html).toContain("data-testid=\"daily-completion-prev-day-btn\"");
       expect(html).toContain("+100 คะแนน");
+      expect(html).toContain('data-playing="false"');
       expect(html).toContain("⏮️ เล่นเพลงวันก่อนหน้า (12 พ.ย. 2026) ➔");
     });
 

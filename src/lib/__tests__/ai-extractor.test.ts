@@ -76,6 +76,11 @@ describe("ai-extractor", () => {
   });
 
   describe("heuristic extraction & curated songs", () => {
+    it.each(["Hip-Hop", "hip hop", "rap", "ฮิปฮอป", "แร็ป"])("recognizes %s as hip-hop", async keyword => {
+      const result = await heuristicExtractSongMetadata(`Demo Artist - Example Track ${keyword}`);
+      expect(result.genreSlug).toBe("hip-hop");
+    });
+
     it("has เคลิ้ม by Slot Machine with accurate verified lyrics", () => {
       const song = KNOWN_THAI_SONGS.find((s) => s.title === "เคลิ้ม" && s.artist === "Slot Machine");
       expect(song).toBeDefined();

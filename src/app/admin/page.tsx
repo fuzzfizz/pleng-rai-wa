@@ -538,7 +538,7 @@ export default function AdminPage() {
           youtubeUrlOrQuery: track.youtubeSearchQuery || `${track.title} ${track.artist}`,
           metadata: {
             ...track,
-            genreId: batchGenreId || selectedGenreId || undefined,
+            genreId: batchGenreId || genres.find(genre => genre.slug === track.genreSlug)?.id,
           },
         };
 

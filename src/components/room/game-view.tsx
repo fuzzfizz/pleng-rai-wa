@@ -6,6 +6,7 @@
 // answer modal, wrong guess alert banner, and round reveal card
 // ==========================================
 
+import { useAnswerViewport } from "@/hooks/use-answer-viewport";
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   Volume2,
@@ -47,6 +48,7 @@ import { BuzzerButton, resolveBuzzerStatus } from "./buzzer-button";
 import { AnswerModal } from "./answer-modal";
 import { WrongGuessBanner } from "./wrong-guess-banner";
 import { RoundRevealCard } from "./round-reveal-card";
+import { VinylRecord } from "@/components/common/vinyl-record";
 import { RoomPause, useQuestionCountdown, questionElapsedMs } from "./room-pause";
 import { TranslatedLyricsTeleprompter } from "./translated-lyrics-teleprompter";
 import { HintSelectModal } from "./hint-select-modal";
@@ -612,6 +614,7 @@ export function GameView({
   }, [isPaused, activeQuestion?.startedAt, roomRealtime.totalPausedMs]);
 
   const [isAudioPlaying, setIsAudioPlaying] = useState(Boolean(realtimeIsAudioPlaying));
+  const [recordSpinning, setRecordSpinning] = useState(false);
 
   useEffect(() => {
     setIsAudioPlaying(Boolean(realtimeIsAudioPlaying));
@@ -1148,6 +1151,7 @@ export function GameView({
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const directInputRef = useRef<HTMLInputElement | null>(null);
+  useAnswerViewport(directInputRef);
   const directSuggestionsRef = useRef<(HTMLButtonElement | null)[]>([]);
 
   // Scroll highlighted autocomplete suggestion into view smoothly
@@ -1306,11 +1310,19 @@ export function GameView({
           src={effectiveSliceUrl}
           preload="auto"
           loop={shouldLoopAudio(gameMode)}
+          onPlaying={() => setRecordSpinning(true)}
+          onWaiting={() => setRecordSpinning(false)}
+          onPause={() => setRecordSpinning(false)}
+          onEmptied={() => setRecordSpinning(false)}
           onTimeUpdate={(e) => {
             setSliceCurrentTime(e.currentTarget.currentTime);
           }}
-          onEnded={handleAudioEnded}
+          onEnded={() => {
+            setRecordSpinning(false);
+            handleAudioEnded();
+          }}
           onError={() => {
+            setRecordSpinning(false);
             handleSetIsAudioPlaying(false);
             markFirstPlayEnd();
             setSliceCurrentTime(0);
@@ -1321,14 +1333,14 @@ export function GameView({
       {/* ==================================================== */}
       {/* TOP HEADER: Round info, game mode badge, sound mute  */}
       {/* ==================================================== */}
-      <header className="sticky top-0 z-30 bg-white/80 dark:bg-stone-950/80 backdrop-blur-md border-b border-stone-200 dark:border-stone-800/80 px-4 py-3 sm:px-6 lg:py-4">
-        <div className="max-w-6xl lg:max-w-7xl mx-auto flex items-center justify-between gap-3">
+      <header className="[position:var(--answer-header-position,sticky)] top-0 z-30 bg-white/80 dark:bg-stone-950/80 backdrop-blur-md border-b border-stone-200 dark:border-stone-800/80 px-2 py-2 sm:px-6 md:py-3 lg:py-4">
+        <div className="max-w-6xl lg:max-w-7xl mx-auto grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 md:flex md:justify-between md:gap-3">
           {/* Round Indicator & Mode Badge */}
-          <div className="flex items-center gap-2.5">
-            <span className="px-3 py-1 lg:px-4 lg:py-1.5 bg-amber-500 rounded-full font-black text-xs sm:text-sm lg:text-base text-stone-950 shadow-md shadow-amber-500/20">
+          <div className="flex min-w-0 items-center gap-2.5 md:shrink-0">
+            <span className="truncate px-2 sm:px-3 py-1 lg:px-4 lg:py-1.5 bg-amber-500 rounded-full font-black text-xs sm:text-sm lg:text-base text-stone-950 shadow-md shadow-amber-500/20">
               {roundText}
             </span>
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 lg:px-4 lg:py-1.5 bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-full text-xs font-semibold text-stone-700 dark:text-stone-300">
+            <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 lg:px-4 lg:py-1.5 bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-full text-xs font-semibold text-stone-700 dark:text-stone-300">
               <Zap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               {modeLabel}
             </span>
@@ -1336,7 +1348,7 @@ export function GameView({
 
           {/* Quick Player Scores Ribbon / Solo Stats Counter */}
           {isSolo ? (
-            <div className="flex items-center gap-2 px-3 py-1 lg:px-4 lg:py-1.5 rounded-full bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-xs text-xs sm:text-sm font-semibold">
+            <div className="col-span-2 row-start-2 mx-auto md:mx-0 flex items-center gap-2 px-3 py-1 lg:px-4 lg:py-1.5 rounded-full bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-xs text-xs sm:text-sm font-semibold">
               <span className="text-emerald-600 dark:text-emerald-400 font-bold">✓ ถูก: {soloCorrect}</span>
               <span className="text-stone-300 dark:text-stone-700">|</span>
               <span className="text-rose-600 dark:text-rose-400 font-bold">✗ ผิด: {soloWrong}</span>
@@ -1350,11 +1362,11 @@ export function GameView({
               )}
             </div>
           ) : status === "revealing" && isLastRound ? (
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-bold">
+            <div className="col-span-2 row-start-2 mx-auto md:mx-0 flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-bold">
               <span>🏁 ลุ้นคะแนนสรุปบนแท่นรับรางวัล!</span>
             </div>
           ) : (
-            <div className="flex items-center gap-2 overflow-x-auto max-w-[50%] sm:max-w-md lg:max-w-xl py-1 no-scrollbar">
+            <div className="col-span-2 row-start-2 flex min-w-0 items-center gap-2 overflow-x-auto md:max-w-md lg:max-w-xl py-1 no-scrollbar">
               {sortedPlayers.slice(0, 4).map((p, idx) => {
                 const isMe = myPlayer && p.id === myPlayer.id;
                 const avatar = getDeterministicAvatar({ id: p.id, avatarUrl: p.avatarUrl });
@@ -1380,7 +1392,7 @@ export function GameView({
           )}
 
           {/* Settings Menu, Return to Lobby & Exit Button */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div style={{ gridArea: "1 / 2" }} className="flex items-center gap-1 sm:gap-2 shrink-0">
             {status === "question_active" && <RoomPause room={roomRealtime} />}
             {shouldShowReturnToLobbyButton(isHost) && (
               <button
@@ -1467,7 +1479,7 @@ export function GameView({
         {/* 2. Question Active or Buzzed state -> Buzzer Arena */}
         {(status === "question_active" || status === "buzzed") && (
           <div className="w-full flex flex-col items-center justify-center gap-4">
-            {/* Audio Wave / Lyrics Reading Visualization */}
+            {/* Vinyl / Lyrics Reading Visualization */}
             <div className="flex flex-col items-center gap-2 my-2 text-center">
               {gameMode === "translated-lyrics" ? (
                 <TranslatedLyricsTeleprompter
@@ -1529,29 +1541,13 @@ export function GameView({
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-center gap-2.5">
-                  <div className="flex items-center gap-1.5 h-10 lg:h-12 px-4 lg:px-6 py-2 bg-white/80 dark:bg-stone-900/80 border border-stone-200 dark:border-stone-800 rounded-full shadow-sm">
-                    <Music className="w-4 h-4 text-amber-500 mr-1 shrink-0" />
-                    <span className="text-xs lg:text-sm font-bold text-stone-600 dark:text-stone-400 mr-2">
-                      {isAudioPlaying ? "กำลังเปิดเสียงตัวอย่าง..." : "เพลงหยุดชั่วคราว"}
-                    </span>
-                    {[0.4, 0.9, 0.6, 1.0, 0.7, 0.3, 0.8].map((scale, i) => (
-                      <span
-                        key={i}
-                        className={`w-1 rounded-full transition-all duration-300 ${
-                          isAudioPlaying
-                            ? "bg-gradient-to-t from-amber-500 to-orange-400 animate-pulse"
-                            : "bg-stone-300 dark:bg-stone-700 h-2"
-                        }`}
-                        style={{
-                          height: isAudioPlaying ? `${Math.round(scale * 24)}px` : "6px",
-                          animationDelay: `${i * 120}ms`,
-                        }}
-                      />
-                    ))}
-                  </div>
+                  {gameMode === "buzzer" && <VinylRecord playing={recordSpinning && !isPaused && status === "question_active"} />}
+                  <span className="sr-only" aria-live="polite">
+                    {isAudioPlaying && !isPaused && status === "question_active" ? "กำลังเปิดเสียงตัวอย่าง..." : "เพลงหยุดชั่วคราว"}
+                  </span>
 
                   {/* Live countdown & progress badge when audio is playing in audio-slice mode */}
-                  {isAudioPlaying && gameMode === "audio-slice" && (
+                  {isAudioPlaying && !isPaused && gameMode === "audio-slice" && (
                     <div className="flex items-center gap-2 h-10 lg:h-12 px-3.5 py-2 bg-amber-500/15 border border-amber-500/40 rounded-full shadow-sm text-amber-800 dark:text-amber-200 animate-in fade-in duration-200">
                       <span className="text-xs lg:text-sm font-bold font-mono">
                         🔊 เล่นตัวอย่าง: {sliceSecondsRemaining.toFixed(1)}s
@@ -1572,6 +1568,7 @@ export function GameView({
                       aria-label={isAudioPlaying ? "หยุดเสียงตัวอย่างชั่วคราว" : "ฟังเสียงตัวอย่างซ้ำ"}
                       className="min-h-[44px] px-3.5 py-2 inline-flex items-center gap-1.5 bg-white/90 dark:bg-stone-900/90 hover:bg-amber-500/15 active:scale-95 border border-stone-200 dark:border-stone-800 hover:border-amber-500/40 text-stone-700 dark:text-stone-200 hover:text-amber-700 dark:hover:text-amber-300 font-bold text-xs lg:text-sm rounded-full shadow-sm transition touch-manipulation cursor-pointer"
                     >
+                      <VinylRecord playing={recordSpinning && !isPaused && status === "question_active"} />
                       {isAudioPlaying ? (
                         <>
                           <Pause className="w-4 h-4 text-amber-500 shrink-0" />
@@ -1948,7 +1945,7 @@ export function GameView({
                   /* Input form */
                   <form onSubmit={handleDirectAnswerSubmit} className="relative space-y-3">
                     <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3.5 lg:pl-4 flex items-center pointer-events-none text-stone-400">
+                      <div className="absolute top-0 left-0 h-12 lg:h-[54px] pl-3.5 lg:pl-4 flex items-center pointer-events-none text-stone-400">
                         {answerInputMode === "autocomplete" ? (
                           <Search className="w-5 h-5 lg:w-6 lg:h-6" />
                         ) : (
@@ -1994,7 +1991,10 @@ export function GameView({
 
                       {/* Autocomplete Dropdown List (anchored directly under input) */}
                       {answerInputMode === "autocomplete" && showSuggestions && directSuggestions.length > 0 && !isExcludedFromBuzz && (
-                        <div className="absolute top-full left-0 right-0 z-30 mt-1 bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-2xl p-1.5 max-h-60 sm:max-h-72 overflow-y-auto space-y-1 shadow-2xl">
+                        <div
+                          className="relative z-30 mt-1 bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-2xl p-1.5 overflow-y-auto overscroll-contain space-y-1 shadow-2xl"
+                          style={{ maxHeight: "var(--answer-options-height, 15rem)" }}
+                        >
                           {directSuggestions.map((song, idx) => {
                             const isHighlighted = idx === highlightedIndex;
                             return (

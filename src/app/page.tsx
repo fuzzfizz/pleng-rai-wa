@@ -253,6 +253,9 @@ export default function HomePage() {
                   <Users className="w-5 h-5" />
                   <span>สร้างห้องทายเพลง</span>
                 </button>
+                <p className="text-center text-sm text-stone-600 dark:text-stone-400">
+                  เล่นคนเดียวหรือเล่นกับเพื่อน
+                </p>
 
                 <div className="relative flex items-center justify-center my-1">
                   <div className="border-t border-stone-200 dark:border-stone-800 w-full" />
@@ -302,24 +305,6 @@ export default function HomePage() {
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCreateError(null);
-                    if (!hostNickname && profile?.displayName) {
-                      setHostNickname(profile.displayName);
-                    }
-                    if (profile?.avatar) {
-                      setHostAvatar(profile.avatar);
-                    }
-                    setIsSoloRoom(true);
-                    setIsCreateModalOpen(true);
-                  }}
-                  className="mt-1 w-full py-2.5 lg:py-3 text-xs lg:text-sm text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white transition-colors flex items-center justify-center gap-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800/50 cursor-pointer"
-                >
-                  <User className="w-3.5 h-3.5" />
-                  <span>เล่นคนเดียว (Solo Room)</span>
-                </button>
               </div>
             </div>
 

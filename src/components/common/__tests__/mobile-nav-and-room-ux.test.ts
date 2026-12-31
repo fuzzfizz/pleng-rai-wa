@@ -71,10 +71,12 @@ describe("Mobile Nav & Room UX Polish (Issues 1, 2, 3)", () => {
 
         // Responsive text labels: shortened text on < sm, full text on sm+
         expect(html).toContain('class="hidden sm:inline">เข้าสู่ระบบ / สมัครสมาชิก</span>');
-        expect(html).toContain('class="sm:hidden">เข้าสู่ระบบ</span>');
+        expect(html).toContain('class="max-[339px]:sr-only sm:hidden">เข้าสู่ระบบ</span>');
 
-        // Right side container gap includes mobile gap-1.5 and sm:gap-2.5
-        expect(html).toContain("gap-1.5 sm:gap-2.5 lg:gap-3.5");
+        // Keep tablet navigation collapsed until the desktop links fit.
+        expect(html).toContain('aria-controls="mobile-navigation"');
+        expect(html).toContain('aria-expanded="false"');
+        expect(html).toContain("gap-1 sm:gap-2.5 xl:gap-3.5");
 
         // Brand logo has shrink-0 and title is hidden on mobile (< sm)
         expect(html).toContain("shrink-0");
@@ -104,7 +106,7 @@ describe("Mobile Nav & Room UX Polish (Issues 1, 2, 3)", () => {
         const html = renderToString(React.createElement(NavHeader));
 
         // Display name is hidden on mobile screens (< sm) to save ~80px horizontal space
-        expect(html).toContain("hidden sm:inline font-semibold text-stone-800 dark:text-stone-200 max-w-[140px] lg:max-w-[200px] truncate");
+        expect(html).toContain("hidden sm:inline font-semibold text-stone-800 dark:text-stone-200 max-w-[112px] xl:max-w-[176px] truncate");
         // Button contains title with display name for accessibility and tooltip
         expect(html).toContain('title="ดีเจเพลงอินดี้สุดเท่"');
         expect(html).toContain("ดีเจเพลงอินดี้สุดเท่");

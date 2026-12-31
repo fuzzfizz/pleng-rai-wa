@@ -388,11 +388,58 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
     }
   }, [cleanCode]);
 
-  // Leave room action (triggers real-time leave & room dissolution if host)
+  const leaveDialog = useRef<HTMLDialogElement>(null);
   const handleLeave = useCallback(() => {
-    sendLeaveSignal();
+    leaveDialog.current?.showModal();
+  }, []);
+
+  const confirmLeave = () => {
+    leaveDialog.current?.close();
+    if (viewMode !== "tv") sendLeaveSignal();
     router.push("/");
-  }, [sendLeaveSignal, router]);
+  };
+
+  // Keep the same dialog mounted if the round ends while a player is deciding.
+  const withLeaveDialog = (view: React.ReactNode) => (
+    <>
+      <dialog
+        ref={leaveDialog}
+        aria-labelledby="leave-room-title"
+        aria-describedby="leave-room-detail"
+        onKeyDown={event => event.stopPropagation()}
+        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-3xl border border-stone-200 bg-white p-5 text-stone-900 shadow-2xl backdrop:bg-black/65 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-50"
+      >
+        <h2 id="leave-room-title" className="text-xl font-bold">
+          ออกจากห้อง {cleanCode} ใช่ไหม?
+        </h2>
+        <p id="leave-room-detail" className="mt-2 text-sm leading-6 text-stone-600 dark:text-stone-300">
+          {viewMode === "tv"
+            ? "หน้าจอนี้จะกลับไปหน้าหลัก เกมในห้องจะเล่นต่อได้"
+            : roomRealtime.isHost
+              ? "ถ้ายังมีผู้เล่นอยู่ ระบบจะโอนสิทธิ์เจ้าของห้องให้ผู้เล่นคนอื่น ถ้าคุณเป็นคนสุดท้าย ห้องจะปิดทันที"
+              : "คุณจะออกจากห้องและกลับไปหน้าหลัก"}
+        </p>
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            autoFocus
+            onClick={() => leaveDialog.current?.close()}
+            className="min-h-12 rounded-xl border border-stone-300 font-semibold dark:border-stone-600"
+          >
+            ยกเลิก
+          </button>
+          <button
+            type="button"
+            onClick={confirmLeave}
+            className="min-h-12 rounded-xl bg-rose-600 font-bold text-white hover:bg-rose-700"
+          >
+            ออกจากห้อง
+          </button>
+        </div>
+      </dialog>
+      {view}
+    </>
+  );
 
   // Listen for browser back navigation (popstate) and tab/browser close (pagehide)
   useEffect(() => {
@@ -550,7 +597,7 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
 
   // 3. TV Party Mode: Spectator big-screen display
   if (viewMode === "tv") {
-    return <TVView roomRealtime={roomRealtime} onLeaveRoom={handleLeave} />;
+    return withLeaveDialog(<TVView roomRealtime={roomRealtime} onLeaveRoom={handleLeave} />);
   }
 
   // 3.5 Duplicate User Session Blocking Card (same account already playing from another device/tab)
@@ -736,7 +783,7 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
     roomRealtime.room?.settings || DEFAULT_CLIENT_ROOM_SETTINGS;
 
   if (currentStatus === "lobby" || (currentStatus === "game_over" && isLocalInLobby)) {
-    return (
+    return withLeaveDialog(
       <LobbyView
         roomCode={cleanCode}
         players={roomRealtime.players}
@@ -771,7 +818,7 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
   }
 
   if (currentStatus === "game_over") {
-    return (
+    return withLeaveDialog(
       <PodiumView
         players={roomRealtime.players}
         isHost={roomRealtime.isHost}
@@ -798,7 +845,7 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
   }
 
   // question_active, buzzed, revealing
-  return (
+  return withLeaveDialog(
     <GameView
       roomRealtime={roomRealtime}
       songLibrary={songLibrary}

@@ -1,5 +1,7 @@
 "use client";
 
+import { VinylRecord } from "@/components/common/vinyl-record";
+import { useAnswerViewport } from "@/hooks/use-answer-viewport";
 import { isSongEligibleForMode } from "@/lib/song-eligibility";
 import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
 import { readSoloSession, saveSoloSession } from "./solo-session";
@@ -68,7 +70,6 @@ import {
   formatTime,
   getInitialHookPosition,
   clampSeekTime,
-  getVinylAnimationClass,
 } from "@/components/room/round-reveal-card";
 import {
   PROGRESSIVE_SLICE_STEPS,
@@ -181,6 +182,7 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
   const potentialPoints = calculatePointsForSliceStep(sliceStep, currentHintDeduction);
   const [isHintModalOpen, setIsHintModalOpen] = useState(false);
   const answerInputRef = useRef<HTMLInputElement | null>(null);
+  useAnswerViewport(answerInputRef);
   const [isRevealed, setIsRevealed] = useState(false);
   const [userGuess, setUserGuess] = useState("");
   const [autocompleteSuggestions, setAutocompleteSuggestions] = useState<Song[]>([]);
@@ -198,6 +200,19 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
   const [revealDuration, setRevealDuration] = useState<number>(0);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [recordSpinning, setRecordSpinning] = useState(false);
+  const bindRoundAudio = useCallback((audio: HTMLAudioElement) => {
+    audioRef.current = audio;
+    setRecordSpinning(false);
+    const setSpinning = (playing: boolean) => {
+      if (audioRef.current === audio) setRecordSpinning(playing);
+    };
+    audio.onplaying = () => setSpinning(true);
+    audio.onwaiting = () => setSpinning(false);
+    audio.addEventListener("pause", () => setSpinning(false));
+    audio.addEventListener("ended", () => setSpinning(false));
+    audio.addEventListener("error", () => setSpinning(false));
+  }, []);
   const pausedAudio = useRef<HTMLAudioElement | null>(null);
 
   // Sync audio element volume with master volume in real-time
@@ -415,7 +430,7 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
       audio.onplay = () => setIsPlayingAudio(true);
       audio.onpause = () => setIsPlayingAudio(false);
       audio.onended = () => setIsPlayingAudio(false);
-      audioRef.current = audio;
+      bindRoundAudio(audio);
       setIsPlayingAudio(true);
       audio.play().catch(() => {
         setIsPlayingAudio(false);
@@ -431,7 +446,7 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
         audio.onended = null;
       };
     }
-  }, [isPaused, isRevealed, currentSong?.audioUrl, currentSong?.hookStartSec]);
+  }, [isPaused, isRevealed, currentSong?.audioUrl, currentSong?.hookStartSec, bindRoundAudio]);
 
   // Handle seeking in solo reveal player
   const handleRevealSeek = (newTime: number) => {
@@ -580,7 +595,7 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
     const audio = new Audio(sliceUrl);
     audio.volume = getMasterVolume();
     audio.muted = isMasterMuted();
-    audioRef.current = audio;
+    bindRoundAudio(audio);
     setIsPlayingAudio(true);
 
     audio.onended = () => setIsPlayingAudio(false);
@@ -593,7 +608,7 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
           fallbackAudio.currentTime = startSec;
           fallbackAudio.volume = getMasterVolume();
           fallbackAudio.muted = isMasterMuted();
-          audioRef.current = fallbackAudio;
+          bindRoundAudio(fallbackAudio);
           fallbackAudio.onended = () => setIsPlayingAudio(false);
           fallbackAudio.ontimeupdate = () => {
             if (fallbackAudio.currentTime >= startSec + duration) {
@@ -647,7 +662,7 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
       if (buzzerPlayRegion === "hook") audio.currentTime = currentSong.hookStartSec ?? 0;
       audio.volume = getMasterVolume();
       audio.muted = isMasterMuted();
-      audioRef.current = audio;
+      bindRoundAudio(audio);
       audio.onended = () => setIsPlayingAudio(false);
       audio.onerror = () => {
         setIsPlayingAudio(false);
@@ -868,22 +883,22 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
   return (
     <div className="min-h-screen min-h-[100dvh] bg-[var(--background)] text-stone-900 dark:text-stone-100 flex flex-col font-sans bg-radial-glow overflow-x-hidden pt-safe pb-safe">
       {/* Top Bar */}
-      <header className="border-b border-stone-200 dark:border-stone-800/80 bg-stone-50/80 dark:bg-stone-900/60 backdrop-blur-md px-4 sm:px-8 lg:px-12 py-3 lg:py-4 sticky top-0 z-30 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <header className="border-b border-stone-200 dark:border-stone-800/80 bg-stone-50/80 dark:bg-stone-900/60 backdrop-blur-md px-2 sm:px-8 lg:px-12 py-3 lg:py-4 [position:var(--answer-header-position,sticky)] top-0 z-30 flex items-center justify-between">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
           <Link
             href="/"
             className="w-11 h-11 min-h-[44px] min-w-[44px] p-2.5 shrink-0 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 flex items-center justify-center text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white transition-colors touch-manipulation cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
-          <div>
-            <h1 className="text-sm sm:text-base lg:text-lg font-bold font-serif text-stone-900 dark:text-white flex items-center gap-2">
+          <div className="min-w-0">
+            <h1 className="text-xs sm:text-base lg:text-lg font-bold font-serif text-stone-900 dark:text-white flex items-center gap-1 sm:gap-2">
               <span>โหมดเล่นคนเดียว</span>
-              <span className="text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-full font-semibold">
+              <span className="hidden sm:inline text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-full font-semibold">
                 Solo Play
               </span>
               {gameMode === "audio-slice" && sliceType === "progressive" && (
-                <span className="text-[11px] sm:text-xs bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 px-2.5 py-0.5 rounded-full font-bold ml-1">
+                <span className="whitespace-nowrap text-[11px] sm:text-xs bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 px-1 sm:px-2.5 py-0.5 rounded-full font-bold sm:ml-1">
                   ⭐ {totalScore} แต้ม
                 </span>
               )}
@@ -892,7 +907,7 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
         </div>
 
         {/* Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <button type="button" disabled={!currentSong || isLoadingSongs} onClick={pauseGame}
             aria-label="พักเกม" title="พักเกม"
             className="min-h-11 min-w-11 flex items-center justify-center gap-1 rounded-xl border border-stone-300 dark:border-stone-700 disabled:opacity-50">
@@ -1237,30 +1252,14 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
                   type="button"
                   onClick={() => handlePlaySlice()}
                   disabled={isPlayingAudio}
-                  aria-label="ฟังเสียงตัวอย่างเสี้ยววินาที"
-                  className={`w-28 h-28 sm:w-32 sm:h-32 lg:w-40 lg:h-40 rounded-full flex flex-col items-center justify-center gap-1 transition-transform duration-75 active:scale-95 touch-manipulation [touch-action:manipulation] cursor-pointer ${
-                    isPlayingAudio
-                      ? "bg-amber-500 text-stone-950 scale-105 shadow-2xl shadow-amber-500/40 animate-pulse"
-                      : "bg-amber-500 hover:bg-amber-400 hover:scale-105 text-stone-950 shadow-lg shadow-amber-500/25"
-                  }`}
+                  aria-label={`ฟังเสียงตัวอย่าง ${effectiveSliceDuration} วินาที`}
+                  className="inline-flex min-h-12 items-center gap-3 rounded-full bg-amber-400 py-1.5 pl-1.5 pr-5 text-stone-950 shadow-md transition-colors hover:bg-amber-300 disabled:cursor-default touch-manipulation"
                 >
-                  {isPlayingAudio ? (
-                    <>
-                      <Volume2 className="w-8 h-8 lg:w-10 lg:h-10 animate-bounce text-stone-950" />
-                      <span className="text-[11px] lg:text-xs font-bold">
-                        กำลังเล่น... ({effectiveSliceDuration.toFixed(1)}s)
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-8 h-8 lg:w-10 lg:h-10 ml-1 text-stone-950" />
-                      <span className="text-[11px] lg:text-xs font-bold">
-                        {sliceType === "progressive"
-                          ? `ฟัง ${currentStepConfig.durationSec}s`
-                          : "ฟังเสี้ยววิ"}
-                      </span>
-                    </>
-                  )}
+                  <VinylRecord playing={recordSpinning} />
+                  <span className="flex items-center gap-2 text-sm font-bold tabular-nums">
+                    {isPlayingAudio ? <Volume2 className="size-5" /> : <Play className="size-5 fill-current" />}
+                    {isPlayingAudio ? "กำลังเล่น" : "ฟัง"} {effectiveSliceDuration} วิ
+                  </span>
                 </button>
 
                 {/* Advance Step Button for Progressive Audio Slice */}
@@ -1294,7 +1293,7 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
             <div className="flex flex-col items-center text-center py-4 space-y-6">
               <div>
                 <h3 className="text-xl lg:text-2xl font-bold font-serif text-stone-900 dark:text-white mb-1">โหมดกดกริ่งแย่งตอบ</h3>
-                <p className="text-xs lg:text-sm text-stone-500 dark:text-stone-400">
+                <p className="min-h-10 text-xs lg:text-sm text-stone-500 dark:text-stone-400">
                   {isPlayingAudio
                     ? "เพลงกำลังเล่นอยู่... เมื่อมั่นใจให้กดกริ่งหรือกด SPACEBAR ทันที!"
                     : isBuzzed
@@ -1305,17 +1304,15 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
 
               {/* Buzzer Button */}
               <div className="relative">
-                {buzzerCountdown !== null && (
-                  <div className="text-3xl font-black text-amber-500 dark:text-amber-400 mb-2 font-mono animate-pulse">
-                    เหลือเวลา {buzzerCountdown} วิ
-                  </div>
-                )}
-
+                <div className="absolute inset-x-0 -top-0.5 -translate-y-full text-sm font-bold tabular-nums text-amber-600 dark:text-amber-400" aria-live="polite">
+                  {buzzerCountdown !== null && `เหลือเวลา ${buzzerCountdown} วิ`}
+                </div>
                 <button
                   type="button"
+                  disabled={isBuzzed}
                   onClick={isPlayingAudio ? handleBuzz : handleToggleBuzzerSong}
                   aria-label={isBuzzed ? "กดกริ่งแล้ว" : isPlayingAudio ? "กดกริ่งแย่งตอบ" : "เริ่มเปิดเพลง"}
-                  className={`w-36 h-36 sm:w-44 sm:h-44 md:w-52 md:h-52 lg:w-64 lg:h-64 rounded-full flex flex-col items-center justify-center gap-1 transition-transform duration-75 active:scale-95 touch-manipulation [touch-action:manipulation] cursor-pointer ${
+                  className={`size-40 sm:size-44 md:size-52 rounded-full flex flex-col items-center justify-center gap-1 transition-transform duration-75 active:scale-95 touch-manipulation [touch-action:manipulation] cursor-pointer ${
                     isBuzzed
                       ? "bg-amber-400 text-stone-950 scale-105 shadow-2xl shadow-amber-500/50 ring-4 ring-amber-300"
                       : isPlayingAudio
@@ -1323,20 +1320,21 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
                       : "bg-stone-800 hover:bg-stone-700 text-amber-400 shadow-xl border-2 border-stone-700"
                   }`}
                 >
+                  <VinylRecord playing={recordSpinning} />
                   {isBuzzed ? (
                     <>
-                      <Bell className="w-10 h-10 sm:w-12 sm:h-12 lg:w-16 lg:h-16 text-stone-950" />
+                      <Bell className="size-6 lg:size-8 text-stone-950" />
                       <span className="text-xs sm:text-sm lg:text-base font-black">กดกริ่งแล้ว!</span>
                     </>
                   ) : isPlayingAudio ? (
                     <>
-                      <Bell className="w-12 h-12 sm:w-14 sm:h-14 lg:w-16 lg:h-16 animate-wiggle text-stone-950" />
+                      <Bell className="size-6 lg:size-8 text-stone-950" />
                       <span className="text-xs sm:text-sm lg:text-base font-black">กดกริ่งแย่งตอบ!</span>
                       <span className="text-[10px] lg:text-xs opacity-80">(Spacebar)</span>
                     </>
                   ) : (
                     <>
-                      <Play className="w-10 h-10 sm:w-12 sm:h-12 lg:w-16 lg:h-16 ml-1 text-amber-400" />
+                      <Play className="size-5 fill-current text-amber-400" />
                       <span className="text-xs sm:text-sm lg:text-base font-bold text-stone-100">เริ่มเปิดเพลง</span>
                     </>
                   )}
@@ -1484,26 +1482,11 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
           {isRevealed && (
             <div className="mt-4 p-5 lg:p-6 rounded-2xl bg-stone-50 dark:bg-stone-950/80 border-2 border-amber-500/40 shadow-lg flex flex-col md:flex-row items-center gap-5 justify-between">
               <div className="flex flex-col sm:flex-row items-center gap-4 w-full md:w-auto flex-1 min-w-0">
-                {/* Spinning Vinyl Record Disc */}
-                <div
-                  className={`w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full bg-stone-900 border-4 border-stone-700 shadow-xl relative flex items-center justify-center overflow-hidden shrink-0 select-none animate-[spin_6s_linear_infinite] ${getVinylAnimationClass(
-                    isPlayingAudio
-                  )}`}
-                  aria-hidden="true"
-                >
-                  {/* Concentric vinyl groove rings */}
-                  <div className="absolute inset-2 rounded-full border border-stone-800" />
-                  <div className="absolute inset-4 rounded-full border border-stone-800/80" />
-                  <div className="absolute inset-6 rounded-full border border-stone-800/60" />
-                  <div className="absolute inset-0 bg-gradient-to-tr from-white/5 via-transparent to-white/10 pointer-events-none" />
-
-                  {/* Center sticker label */}
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-amber-500 flex items-center justify-center shadow-md relative">
-                    <Disc3 className="w-5 h-5 text-stone-950/80" />
-                    {/* Center spindle hole */}
-                    <div className="absolute w-2 h-2 rounded-full bg-stone-950 shadow-inner" />
-                  </div>
-                </div>
+                <button type="button" onClick={handleToggleRevealAudio}
+                  className="inline-grid min-h-11 min-w-11 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-amber-500"
+                  aria-label={isPlayingAudio ? "หยุดเสียงเพลง" : "เล่นเสียงเพลง"}>
+                  <VinylRecord playing={recordSpinning} />
+                </button>
 
                 {/* Song Info & Interactive Scrubbable Seek Bar */}
                 <div className="text-center sm:text-left flex-1 min-w-0 w-full">
@@ -1630,12 +1613,12 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
             </div>
 
             {/* Input Mode Toggle */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <label className="text-xs lg:text-sm font-semibold text-stone-700 dark:text-stone-300">ตอบคำถาม (ชื่อเพลง):</label>
-              <div className="flex bg-stone-100 dark:bg-stone-950 p-1 rounded-xl border border-stone-200 dark:border-stone-800 text-[11px] lg:text-xs">
+              <div className="flex max-w-full bg-stone-100 dark:bg-stone-950 p-1 rounded-xl border border-stone-200 dark:border-stone-800 text-[11px] lg:text-xs">
                 <button
                   onClick={() => setInputMode("autocomplete")}
-                  className={`px-3 lg:px-4 py-2 min-h-[44px] rounded-lg transition-colors cursor-pointer flex items-center justify-center ${
+                  className={`px-1.5 sm:px-3 lg:px-4 py-2 min-h-[44px] rounded-lg transition-colors cursor-pointer flex items-center justify-center ${
                     inputMode === "autocomplete" ? "bg-white dark:bg-stone-800 text-stone-900 dark:text-white font-medium shadow-xs" : "text-stone-500 dark:text-stone-400"
                   }`}
                 >
@@ -1643,7 +1626,7 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
                 </button>
                 <button
                   onClick={() => setInputMode("free-text")}
-                  className={`px-3 lg:px-4 py-2 min-h-[44px] rounded-lg transition-colors cursor-pointer flex items-center justify-center ${
+                  className={`px-1.5 sm:px-3 lg:px-4 py-2 min-h-[44px] rounded-lg transition-colors cursor-pointer flex items-center justify-center ${
                     inputMode === "free-text" ? "bg-white dark:bg-stone-800 text-stone-900 dark:text-white font-medium shadow-xs" : "text-stone-500 dark:text-stone-400"
                   }`}
                 >
@@ -1662,7 +1645,7 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
                   value={userGuess}
                   onChange={(e) => handleInputChange(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSubmitAnswer()}
-                  className="flex-1 bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 rounded-2xl px-4 py-3 lg:px-5 lg:py-3.5 min-h-[44px] lg:min-h-[52px] text-base sm:text-sm lg:text-base text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-stone-600 focus:outline-none focus:border-amber-500 transition-colors"
+                  className="min-w-0 flex-1 bg-stone-50 dark:bg-stone-950 border border-stone-300 dark:border-stone-800 rounded-2xl px-4 py-3 lg:px-5 lg:py-3.5 min-h-[44px] lg:min-h-[52px] text-base sm:text-sm lg:text-base text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-stone-600 focus:outline-none focus:border-amber-500 transition-colors"
                 />
                 <button
                   onClick={() => handleSubmitAnswer()}
@@ -1675,7 +1658,7 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
 
               {/* Autocomplete Dropdown List */}
               {inputMode === "autocomplete" && autocompleteSuggestions.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl p-1.5 shadow-2xl z-20 space-y-1 max-h-60 sm:max-h-72 overflow-y-auto">
+                <div style={{ maxHeight: "var(--answer-options-height, 15rem)" }} className="relative sm:absolute sm:left-0 sm:right-0 sm:top-full mt-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl p-1.5 shadow-2xl z-20 space-y-1 max-h-60 sm:max-h-72 overflow-y-auto">
                   {autocompleteSuggestions.map((song) => (
                     <button
                       key={song.id}
@@ -1686,8 +1669,8 @@ function SoloGame({ storageKey, queryPlaylistId, userId }: {
                       }}
                       className="w-full text-left px-3.5 py-2.5 lg:px-4.5 lg:py-3 min-h-[44px] rounded-xl text-xs lg:text-sm hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors flex items-center justify-between text-stone-800 dark:text-stone-200 cursor-pointer"
                     >
-                      <span className="font-semibold text-stone-900 dark:text-white">{song.title}</span>
-                      <span className="text-stone-500 text-[11px] lg:text-xs">{song.artist}</span>
+                      <span className="min-w-0 truncate font-semibold text-stone-900 dark:text-white">{song.title}</span>
+                      <span className="max-w-[45%] truncate text-stone-500 text-[11px] lg:text-xs">{song.artist}</span>
                     </button>
                   ))}
                 </div>
