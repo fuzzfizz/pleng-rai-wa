@@ -198,7 +198,8 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
   }, [gameMode, isPaused, status, activeQuestion?.lyrics, isMuted, settings?.voiceGender]);
 
   useEffect(() => {
-    if (!isPaused && status === "question_active" && activeQuestion?.sliceUrl && audioRef.current) {
+    const isLyricsOnlyMode = gameMode === "ai-lyrics" || gameMode === "translated-lyrics";
+    if (!isPaused && !isLyricsOnlyMode && status === "question_active" && activeQuestion?.sliceUrl && audioRef.current) {
       audioRef.current.volume = getMasterVolume();
       audioRef.current.muted = isMuted || isMasterMuted() || getMasterVolume() === 0;
       if (isAudioPlaying) {
@@ -213,7 +214,7 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
     return () => {
       audioRef.current?.pause();
     };
-  }, [status, activeQuestion?.sliceUrl, isAudioPlaying, isPaused, isMuted]);
+  }, [gameMode, status, activeQuestion?.sliceUrl, isAudioPlaying, isPaused, isMuted]);
 
   // Audio and TTS volume & mute sync
   useEffect(() => {
@@ -291,7 +292,7 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
   return (
     <div className="relative min-h-screen w-full bg-stone-950 text-stone-100 flex flex-col p-4 sm:p-6 lg:p-8 select-none overflow-x-hidden selection:bg-amber-500 selection:text-stone-950">
       {/* Hidden audio element for TV speakers */}
-      {activeQuestion?.sliceUrl && (
+      {activeQuestion?.sliceUrl && gameMode !== "ai-lyrics" && gameMode !== "translated-lyrics" && (
         <audio
           ref={(el) => {
             audioRef.current = el;
@@ -524,7 +525,7 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
               )}
 
               {/* Live Audio Slice Countdown for TV view */}
-              {isSlicePlaying && !isPaused && activeQuestion?.sliceUrl && (
+              {isSlicePlaying && !isPaused && activeQuestion?.sliceUrl && gameMode !== "ai-lyrics" && gameMode !== "translated-lyrics" && (
                 <div className="flex flex-col items-center gap-2 -mt-4 mb-6 px-6 py-3 rounded-2xl bg-stone-900/90 border border-amber-500/40 shadow-[0_0_25px_rgba(245,158,11,0.25)] animate-in fade-in duration-200">
                   <span className="text-lg sm:text-2xl font-black font-mono text-amber-300 flex items-center gap-2">
                     <Volume2 className="w-6 h-6 text-amber-400 animate-pulse" />

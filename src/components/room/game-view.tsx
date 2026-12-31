@@ -993,6 +993,11 @@ export function GameView({
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
+    if (gameMode === "ai-lyrics" || gameMode === "translated-lyrics") {
+      audio.pause();
+      prevSliceKeyRef.current = null;
+      return;
+    }
     if (isPaused) {
       audio.pause();
       return;
@@ -1298,7 +1303,7 @@ export function GameView({
       />
 
       {/* Hidden Audio Player for question slice */}
-      {effectiveSliceUrl && (
+      {effectiveSliceUrl && gameMode !== "ai-lyrics" && gameMode !== "translated-lyrics" && (
         <audio
           ref={(el) => {
             audioRef.current = el;

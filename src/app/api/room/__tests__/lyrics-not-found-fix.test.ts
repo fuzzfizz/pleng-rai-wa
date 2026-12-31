@@ -378,5 +378,63 @@ describe("Lyrics Not Found & Active Question Rehydration Fix", () => {
       expect(data.message).toBe("เล่นครบทุกเพลงที่มีเนื้อเพลงในคลังแล้ว (รวม 3 ข้อ)");
       expect(updateRoomStatusSpy).toHaveBeenCalledWith(roomCode, "game_over");
     });
+
+    it("does not return or broadcast sliceUrl when gameMode is ai-lyrics", async () => {
+      const roomCode = "AILYR1";
+      const hostToken = "host-token-ail";
+
+      vi.spyOn(RoomService, "getRoomByCode").mockResolvedValue({
+        id: "room-ail",
+        code: roomCode,
+        host_player_id: hostToken,
+        hostPlayerId: hostToken,
+        status: "lobby",
+        current_round: 0,
+        played_song_ids: [],
+        settings: {
+          gameMode: "ai-lyrics",
+          lyricsType: "chorus",
+          totalRounds: 5,
+        },
+      } as any);
+
+      const songWithLyrics: Song = {
+        id: "song-ai-1",
+        title: "วัดใจ",
+        artist: "Silly Fools",
+        aliases: [],
+        audioUrl: "https://example.com/audio.mp3",
+        lyricsChorus: "จะวัดใจกันไปเลยดีกว่า\nอยากรู้ว่าเธอนั้นคิดยังไง",
+      };
+
+      vi.spyOn(SongService, "getRandomSongs").mockResolvedValue([songWithLyrics]);
+      vi.spyOn(RoomService, "updateRoomRound").mockResolvedValue({} as any);
+      const broadcastSpy = vi.spyOn(RealtimeBroadcastService, "broadcast").mockResolvedValue(undefined as any);
+
+      const req = new NextRequest(`http://localhost:3000/api/room/${roomCode}/next-round`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionToken: hostToken }),
+      });
+
+      const response = await nextRoundHandler(req, {
+        params: Promise.resolve({ code: roomCode }),
+      });
+
+      const data = await response.json();
+      expect(data.success).toBe(true);
+      expect(data.gameMode).toBe("ai-lyrics");
+      expect(data.sliceUrl).toBeUndefined();
+      expect(data.lyrics).toBeTruthy();
+
+      expect(broadcastSpy).toHaveBeenCalledWith(
+        roomCode,
+        "round_start",
+        expect.objectContaining({
+          gameMode: "ai-lyrics",
+          sliceUrl: undefined,
+        })
+      );
+    });
   });
 });

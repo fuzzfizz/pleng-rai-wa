@@ -365,9 +365,10 @@ export async function POST(
       }
     }
 
-    // Build audio slice URL & lyrics
+    // Build audio slice URL & lyrics (lyrics modes never play question slice audio)
     let durationSec = settings.sliceDurationSec || 2.0;
     let startSec = 0;
+    let sliceUrl: string | undefined = undefined;
 
     if (settings.gameMode === "buzzer") {
       if (settings.buzzerPlayRegion === "entire_song") {
@@ -376,6 +377,7 @@ export async function POST(
         startSec = song.hookStartSec && song.hookStartSec > 0 ? song.hookStartSec : 0;
       }
       durationSec = typeof song.durationSec === "number" && song.durationSec > 0 ? song.durationSec : 300;
+      sliceUrl = `/api/audio/slice?id=${encodeURIComponent(song.id)}&start=${startSec}&duration=${durationSec}`;
     } else if (settings.gameMode === "audio-slice") {
       const progressive = settings.sliceType === "progressive" || !settings.sliceType;
       if (progressive) {
@@ -389,16 +391,8 @@ export async function POST(
         Math.random,
         settings.sliceRandomRegion || "hook"
       );
-    } else {
-      durationSec = settings.sliceDurationSec || 2.0;
-      startSec = calculateSliceStart(
-        song,
-        durationSec,
-        Math.random,
-        settings.sliceRandomRegion || "hook"
-      );
+      sliceUrl = `/api/audio/slice?id=${encodeURIComponent(song.id)}&start=${startSec}&duration=${durationSec}`;
     }
-    const sliceUrl = `/api/audio/slice?id=${encodeURIComponent(song.id)}&start=${startSec}&duration=${durationSec}`;
 
     let rawThai = "";
     if (settings.gameMode === "translated-lyrics") {
