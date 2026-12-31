@@ -93,8 +93,9 @@ export function formatSettingsSummary(settings: RoomSettings): string {
       ? "ตัวเลือก (ปรนัย)"
       : "พิมพ์เอง";
 
+  const isUnlimitedTimeout = settings.roundTimeoutSec === 0;
   const resolutionLabel =
-    settings.gameMode === "buzzer" || settings.answerInputMode === "multiple-choice"
+    (settings.gameMode === "buzzer" || settings.answerInputMode === "multiple-choice") && !isUnlimitedTimeout
       ? ` • ${settings.roundTimeoutSec || 15} วินาที`
       : settings.answerResolutionMode === "wait_all"
       ? " • ไม่จำกัดเวลา (รอตอบครบทุกคน)"

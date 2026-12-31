@@ -101,17 +101,17 @@ describe("Items 1, 5, 6, 7, and 8 Implementations & Fixes", () => {
       expect(payload.maxWrongGuesses).toBe(1);
     });
 
-    it("enforces mandatory countdown timer for multiple-choice mode (defaults to 15 when 0 or undefined)", () => {
+    it("preserves unlimited (0) and explicit countdown timer for multiple-choice mode", () => {
       const p1 = prepareSettingsPayload({
         answerInputMode: "multiple-choice",
         roundTimeoutSec: 0,
       });
-      expect(p1.roundTimeoutSec).toBe(15);
+      expect(p1.roundTimeoutSec).toBe(0);
 
       const p2 = prepareSettingsPayload({
         answerInputMode: "multiple-choice",
       });
-      expect(p2.roundTimeoutSec).toBe(15);
+      expect(p2.roundTimeoutSec).toBeUndefined();
 
       const p3 = prepareSettingsPayload({
         answerInputMode: "multiple-choice",

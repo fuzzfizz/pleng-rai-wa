@@ -155,10 +155,6 @@ export function prepareSettingsPayload(draft: Partial<RoomSettings>): Partial<Ro
     result.maxWrongGuesses = 1;
   }
 
-  if (result.answerInputMode === "multiple-choice" && (!result.roundTimeoutSec || result.roundTimeoutSec <= 0)) {
-    result.roundTimeoutSec = 15;
-  }
-
   if (result.playlistId !== undefined) {
     if (result.playlistId === null) {
       result.playlistId = null;
@@ -262,10 +258,6 @@ export function HostSettingsModal({
         ...settings,
         sliceType: settings.gameMode === "audio-slice" ? (settings.sliceType || "progressive") : settings.sliceType,
         buzzerPlayRegion: settings.buzzerPlayRegion ?? "entire_song",
-        roundTimeoutSec:
-          settings.answerInputMode === "multiple-choice" && (!settings.roundTimeoutSec || settings.roundTimeoutSec <= 0)
-            ? 15
-            : settings.roundTimeoutSec,
         maxWrongGuesses:
           (settings.gameMode === "buzzer" || settings.answerResolutionMode === "wait_all") && settings.maxWrongGuesses === 0
             ? 1
@@ -314,7 +306,7 @@ export function HostSettingsModal({
     draft.buzzerPlayRegion,
   ]);
 
-  // Normalize wait_all & buzzer maxWrongGuesses and multiple-choice timeout
+  // Normalize wait_all & buzzer maxWrongGuesses
   useEffect(() => {
     if (
       (draft.answerResolutionMode === "wait_all" || draft.gameMode === "buzzer") &&
@@ -322,18 +314,10 @@ export function HostSettingsModal({
     ) {
       setDraft((prev) => ({ ...prev, maxWrongGuesses: 1 }));
     }
-    if (
-      draft.answerInputMode === "multiple-choice" &&
-      (!draft.roundTimeoutSec || draft.roundTimeoutSec <= 0)
-    ) {
-      setDraft((prev) => ({ ...prev, roundTimeoutSec: 15 }));
-    }
   }, [
     draft.answerResolutionMode,
     draft.gameMode,
     draft.maxWrongGuesses,
-    draft.answerInputMode,
-    draft.roundTimeoutSec,
   ]);
 
   // Load playlists when modal opens
@@ -1270,17 +1254,8 @@ export function HostSettingsModal({
                   ? "⏱️ เวลาตอบหลังกดกริ่ง (Buzzer Timeout)"
                   : "⏱️ เวลาตอบคำถาม (Countdown Timeout)"}
               </label>
-              <div
-                className={
-                  draft.answerInputMode === "multiple-choice"
-                    ? "grid grid-cols-3 gap-2"
-                    : "grid grid-cols-2 sm:grid-cols-4 gap-2"
-                }
-              >
-                {(draft.answerInputMode === "multiple-choice"
-                  ? ROUND_TIMEOUT_OPTIONS.filter((opt) => opt.value !== 0)
-                  : ROUND_TIMEOUT_OPTIONS
-                ).map((opt) => (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {ROUND_TIMEOUT_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"

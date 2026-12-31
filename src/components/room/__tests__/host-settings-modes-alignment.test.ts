@@ -134,17 +134,18 @@ describe("Host Settings & Lobby Modes Alignment", () => {
       expect(payload.maxWrongGuesses).toBe(1);
     });
 
-    it("enforces roundTimeoutSec to 15 when multiple-choice mode is set with 0 or undefined", () => {
+    it("preserves roundTimeoutSec 0 (unlimited) when multiple-choice mode is set with 0", () => {
       const payload1 = prepareSettingsPayload({
         answerInputMode: "multiple-choice",
         roundTimeoutSec: 0,
       });
-      expect(payload1.roundTimeoutSec).toBe(15);
+      expect(payload1.roundTimeoutSec).toBe(0);
 
       const payload2 = prepareSettingsPayload({
         answerInputMode: "multiple-choice",
+        roundTimeoutSec: 30,
       });
-      expect(payload2.roundTimeoutSec).toBe(15);
+      expect(payload2.roundTimeoutSec).toBe(30);
     });
   });
 });

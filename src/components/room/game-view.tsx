@@ -496,18 +496,20 @@ export function GameView({
       ? internalSongs
       : DEMO_SONGS;
 
-  // 15-second answer countdown timer (starts after slice audio finishes playing for the first time)
-  const answerTimeLimit =
-    roomRealtime.room?.settings?.roundTimeoutSec ||
-    roomRealtime.room?.settings?.answerTimeLimit ||
+  // Answer countdown timer (0 = unlimited time)
+  const rawTimeoutSec =
+    roomRealtime.room?.settings?.roundTimeoutSec ??
+    roomRealtime.room?.settings?.answerTimeLimit ??
     15;
+  const isUnlimitedTimeout = rawTimeoutSec === 0;
+  const answerTimeLimit = isUnlimitedTimeout ? 0 : rawTimeoutSec;
 
   const answerInputMode = roomRealtime.room?.settings?.answerInputMode || "autocomplete";
 
   const [firstPlayEndMs, setFirstPlayEndMs] = useState<number | null>(null);
   const countdownRemaining = useQuestionCountdown(
     roomRealtime,
-    gameMode === "buzzer" || answerInputMode === "multiple-choice",
+    !isUnlimitedTimeout && (gameMode === "buzzer" || answerInputMode === "multiple-choice"),
     answerTimeLimit,
     answerInputMode === "multiple-choice" ? 0 : firstPlayEndMs ?? ((activeQuestion?.durationSec || 2) + 1.5) * 1000
   );

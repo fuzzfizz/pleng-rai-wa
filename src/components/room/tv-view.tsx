@@ -258,10 +258,11 @@ export function TVView({ roomRealtime, onLeaveRoom }: TVViewProps): React.JSX.El
     return () => clearInterval(timer);
   }, [status, buzzDeadline, pausedAt]);
 
+  const rawTvTimeoutSec = settings?.roundTimeoutSec ?? settings?.answerTimeLimit ?? 15;
   const questionSecondsLeft = useQuestionCountdown(
     roomRealtime,
-    gameMode === "buzzer",
-    settings?.roundTimeoutSec || settings?.answerTimeLimit || 15,
+    gameMode === "buzzer" && rawTvTimeoutSec > 0,
+    rawTvTimeoutSec,
     ((activeQuestion?.durationSec || 2) + 1.5) * 1000
   );
 

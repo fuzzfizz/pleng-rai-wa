@@ -285,17 +285,17 @@ describe("Issue 4: HostSettingsModal Save & Close Behavior", () => {
     expect(payload.maxWrongGuesses).toBe(1);
   });
 
-  it("normalizes roundTimeoutSec to 15 for multiple-choice when timeout is 0 or undefined (Issue 2)", () => {
+  it("preserves roundTimeoutSec 0 (unlimited) for multiple-choice", () => {
     const payload1 = prepareSettingsPayload({
       answerInputMode: "multiple-choice",
       roundTimeoutSec: 0,
     });
-    expect(payload1.roundTimeoutSec).toBe(15);
+    expect(payload1.roundTimeoutSec).toBe(0);
 
     const payload2 = prepareSettingsPayload({
       answerInputMode: "multiple-choice",
     });
-    expect(payload2.roundTimeoutSec).toBe(15);
+    expect(payload2.roundTimeoutSec).toBeUndefined();
 
     const payload3 = prepareSettingsPayload({
       answerInputMode: "multiple-choice",
