@@ -97,6 +97,8 @@ export function formatSettingsSummary(settings: RoomSettings): string {
   const resolutionLabel =
     (settings.gameMode === "buzzer" || settings.answerInputMode === "multiple-choice") && !isUnlimitedTimeout
       ? ` • ${settings.roundTimeoutSec || 15} วินาที`
+      : settings.isSolo
+      ? " • ไม่จำกัดเวลา"
       : settings.answerResolutionMode === "wait_all"
       ? " • ไม่จำกัดเวลา (รอตอบครบทุกคน)"
       : " • ไม่จำกัดเวลา (แย่งกันตอบ)";
@@ -263,33 +265,37 @@ export function LobbyView({
             <span>{isSolo ? "🎮 ห้องเล่นคนเดียว (Solo Room)" : "ห้องปาร์ตี้ดนตรีสด"}</span>
           </div>
 
-          <h2 className="text-xs sm:text-sm lg:text-base font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-widest mb-2">
-            รหัสห้อง (Room Code)
-          </h2>
+          {!isSolo && (
+            <>
+              <h2 className="text-xs sm:text-sm lg:text-base font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-widest mb-2">
+                รหัสห้อง (Room Code)
+              </h2>
 
-          {/* Large Code Badge with Copy Action */}
-          <div className="flex items-center justify-center gap-2 mb-4">
-            <div
-              onClick={handleCopyCode}
-              title="คลิกเพื่อคัดลอกรหัสห้อง"
-              className="inline-flex items-center gap-3 px-6 py-3 lg:px-10 lg:py-5 rounded-2xl bg-stone-50 dark:bg-stone-950/90 border border-stone-200 dark:border-stone-800 hover:border-amber-500/50 transition-all cursor-pointer group shadow-inner"
-            >
-              <span className="font-mono text-3xl sm:text-5xl lg:text-6xl font-black tracking-widest text-stone-900 dark:text-stone-100 select-all">
-                {cleanCode || "------"}
-              </span>
-              <button
-                type="button"
-                className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-stone-200/60 dark:bg-stone-800/80 group-hover:bg-amber-500/20 text-stone-600 dark:text-stone-400 group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors"
-                aria-label="คัดลอกรหัสห้อง"
-              >
-                {isCopiedCode ? (
-                  <Check className="w-4 h-4 text-emerald-500" />
-                ) : (
-                  <Copy className="w-4 h-4" />
-                )}
-              </button>
-            </div>
-          </div>
+              {/* Large Code Badge with Copy Action */}
+              <div className="flex items-center justify-center gap-2 mb-4">
+                <div
+                  onClick={handleCopyCode}
+                  title="คลิกเพื่อคัดลอกรหัสห้อง"
+                  className="inline-flex items-center gap-3 px-6 py-3 lg:px-10 lg:py-5 rounded-2xl bg-stone-50 dark:bg-stone-950/90 border border-stone-200 dark:border-stone-800 hover:border-amber-500/50 transition-all cursor-pointer group shadow-inner"
+                >
+                  <span className="font-mono text-3xl sm:text-5xl lg:text-6xl font-black tracking-widest text-stone-900 dark:text-stone-100 select-all">
+                    {cleanCode || "------"}
+                  </span>
+                  <button
+                    type="button"
+                    className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-stone-200/60 dark:bg-stone-800/80 group-hover:bg-amber-500/20 text-stone-600 dark:text-stone-400 group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors"
+                    aria-label="คัดลอกรหัสห้อง"
+                  >
+                    {isCopiedCode ? (
+                      <Check className="w-4 h-4 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Action Buttons Row: QR Code & Host Settings */}
           <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">

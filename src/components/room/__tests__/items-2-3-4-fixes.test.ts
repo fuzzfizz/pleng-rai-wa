@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { revealSuggestion } from "../answer-interactions";
 import { getWaitAllPlayerStatus } from "../game-view";
 import type { Player } from "@/types";
 
@@ -116,58 +117,24 @@ describe("Items 2, 3, and 4 Fixes & Features", () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Item 3: Autocomplete scrollIntoView Navigation
-  // ---------------------------------------------------------------------------
-  describe("Item 3: Autocomplete scroll container follows ArrowUp / ArrowDown", () => {
-    it("scrolls the highlighted suggestion into view with block nearest and smooth behavior", () => {
-      const mockScrollIntoView = vi.fn();
-      const mockElements = [
-        { scrollIntoView: vi.fn() },
-        { scrollIntoView: mockScrollIntoView },
-        { scrollIntoView: vi.fn() },
-      ];
-
-      function syncHighlightScroll(
-        highlightedIndex: number,
-        elements: { scrollIntoView?: any }[]
-      ) {
-        if (highlightedIndex >= 0 && elements[highlightedIndex]) {
-          elements[highlightedIndex]?.scrollIntoView?.({
-            block: "nearest",
-            behavior: "smooth",
-          });
-        }
-      }
-
-      // User presses ArrowDown to navigate to index 1
-      syncHighlightScroll(1, mockElements);
-
-      expect(mockScrollIntoView).toHaveBeenCalledWith({
-        block: "nearest",
-        behavior: "smooth",
-      });
-      expect(mockElements[0].scrollIntoView).not.toHaveBeenCalled();
-      expect(mockElements[2].scrollIntoView).not.toHaveBeenCalled();
-    });
-
-    it("does not attempt to scroll if highlightedIndex is -1", () => {
-      const mockScrollIntoView = vi.fn();
-      const mockElements = [{ scrollIntoView: mockScrollIntoView }];
-
-      function syncHighlightScroll(
-        highlightedIndex: number,
-        elements: { scrollIntoView?: any }[]
-      ) {
-        if (highlightedIndex >= 0 && elements[highlightedIndex]) {
-          elements[highlightedIndex]?.scrollIntoView?.({
-            block: "nearest",
-            behavior: "smooth",
-          });
-        }
-      }
-
-      syncHighlightScroll(-1, mockElements);
-      expect(mockScrollIntoView).not.toHaveBeenCalled();
+  describe("Autocomplete keyboard navigation", () => {
+    it.each([
+      [0, 30, 30],
+      [20, 50, 40],
+      [80, 120, 60],
+    ])("keeps a suggestion at %i..%i inside its list", (top, bottom, expected) => {
+      const list = {
+        scrollTop: 40,
+        getBoundingClientRect: () => ({ top: 10, bottom: 100 }),
+      };
+      const button = {
+        parentElement: list,
+        getBoundingClientRect: () => ({ top, bottom }),
+        scrollIntoView: vi.fn(),
+      };
+      revealSuggestion(button as unknown as HTMLButtonElement);
+      expect(list.scrollTop).toBe(expected);
+      expect(button.scrollIntoView).not.toHaveBeenCalled();
     });
   });
 

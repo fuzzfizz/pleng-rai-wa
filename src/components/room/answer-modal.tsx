@@ -6,6 +6,7 @@
 // Fuse.js autocomplete song search, free-text input and instant keyboard handling
 // ==========================================
 
+import { animateChoice, revealSuggestion } from "./answer-interactions";
 import { useAnswerViewport } from "@/hooks/use-answer-viewport";
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { Search, Send, Clock, Sparkles, Loader2, Music, X } from "lucide-react";
@@ -74,12 +75,7 @@ export function AnswerModal({
 
   // Scroll highlighted autocomplete suggestion into view smoothly
   useEffect(() => {
-    if (highlightedIndex >= 0 && modalSuggestionsRef.current[highlightedIndex]) {
-      modalSuggestionsRef.current[highlightedIndex]?.scrollIntoView?.({
-        block: "nearest",
-        behavior: "smooth",
-      });
-    }
+    revealSuggestion(modalSuggestionsRef.current[highlightedIndex]);
   }, [highlightedIndex]);
 
   // Reset state when modal opens
@@ -325,7 +321,10 @@ export function AnswerModal({
                   <button
                     key={choice.id || idx}
                     type="button"
-                    onClick={() => handleSubmit(choice.title)}
+                    onClick={(event) => {
+                      animateChoice(event.currentTarget);
+                      handleSubmit(choice.title);
+                    }}
                     disabled={isSubmitting || (!isUnlimited && secondsLeft <= 0)}
                     className="min-h-[52px] p-3.5 rounded-2xl border-2 border-stone-200 dark:border-stone-800 hover:border-amber-500 hover:bg-amber-500/10 active:scale-[0.98] bg-stone-50 dark:bg-stone-900 flex items-center gap-3 text-left transition cursor-pointer touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed"
                   >

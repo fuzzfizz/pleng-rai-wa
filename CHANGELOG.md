@@ -17,6 +17,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Match lyrics search results to the track and artist before using them in single-song imports. Leave unmatched lyrics blank and reject clearly mismatched Japanese-only lyrics for Thai-titled tracks in single and batch extraction.
 
+## [v1.4.4] - 2027-01-02
+
+### Fixed
+
+- Preserve room sessions on refresh and wait for settings before rendering the lobby.
+- Save progressive listening steps before acknowledging them and ignore stale updates.
+- Show incorrect answers clearly and reserve confetti for personal wins.
+- Prevent touch scrolling from selecting suggestions or moving the whole page.
+
+### Changed
+
+- Simplify solo room controls and remove the obsolete /play/solo route.
+- Animate multiple-choice presses with reduced-motion support.
+
 ## [v1.4.3] - 2026-12-10
 
 ### Fixed

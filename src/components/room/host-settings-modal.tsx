@@ -634,7 +634,7 @@ export function HostSettingsModal({
               <h2 id="host-settings-title" className="text-lg sm:text-xl font-bold font-serif text-stone-900 dark:text-white tracking-tight">
                 ตั้งค่าห้องเกม (Host Settings)
               </h2>
-              <p className="text-xs text-stone-500 dark:text-stone-400">ปรับเปลี่ยนโหมด กติกา และเวลาสำหรับทุกคนในห้อง</p>
+              <p className="text-xs text-stone-500 dark:text-stone-400">ปรับเปลี่ยนโหมด กติกา และเวลา</p>
             </div>
           </div>
 
@@ -1352,7 +1352,7 @@ export function HostSettingsModal({
           </div>
 
           {/* 6.5. Answer Resolution Mode (Race vs Wait-for-All) */}
-          {draft.gameMode !== "buzzer" && (
+          {!settings.isSolo && draft.gameMode !== "buzzer" && (
             <div>
               <label className="block text-xs font-semibold text-stone-600 dark:text-stone-300 mb-2 uppercase tracking-wider">
                 🏁 กติกาการเฉลยคำตอบ (Answer Resolution)

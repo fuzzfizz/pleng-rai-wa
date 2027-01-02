@@ -310,7 +310,14 @@ export class RoomStateStore {
           existing.revealedHints = { ...existing.revealedHints, ...dbRoundState.revealedHints };
         }
         if (dbRoundState?.playerSliceSteps && Object.keys(dbRoundState.playerSliceSteps).length > 0) {
-          existing.playerSliceSteps = { ...(existing.playerSliceSteps || {}), ...dbRoundState.playerSliceSteps };
+          // A delayed snapshot from this round must not shorten an expanded clip.
+          const steps = { ...existing.playerSliceSteps };
+          for (const [playerId, step] of Object.entries(dbRoundState.playerSliceSteps)) {
+            if (typeof step === "number" && step > (steps[playerId] ?? 1)) {
+              steps[playerId] = step;
+            }
+          }
+          existing.playerSliceSteps = steps;
         }
         if (typeof dbRoundState?.roomSliceStep === "number") {
           existing.roomSliceStep = dbRoundState.roomSliceStep;

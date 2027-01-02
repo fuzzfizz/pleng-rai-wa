@@ -237,7 +237,6 @@ const componentInputChecks = [
   { path: "src/components/auth/auth-modal.tsx", name: "AuthModal" },
   { path: "src/components/room/lobby-view.tsx", name: "LobbyView" },
   { path: "src/components/playlist/playlist-editor.tsx", name: "PlaylistEditor" },
-  { path: "src/app/play/solo/page.tsx", name: "SoloPlay" },
 ];
 
 let checkedInputsCount = 0;

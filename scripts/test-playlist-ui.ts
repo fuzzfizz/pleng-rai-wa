@@ -204,11 +204,9 @@ console.log("✓ Passed: Title constraints and 5 songs validation thresholds ver
 console.log("Test 4: Navigation paths and parameter encoding...");
 
 const playlistId = "abc-123-xyz";
-const expectedSoloUrl = `/play/solo?playlistId=${encodeURIComponent(playlistId)}`;
 const expectedRoomUrl = `/?create=true&playlistId=${encodeURIComponent(playlistId)}`;
 const expectedEditUrl = `/playlists/${encodeURIComponent(playlistId)}/edit`;
 
-assert.strictEqual(expectedSoloUrl, "/play/solo?playlistId=abc-123-xyz");
 assert.strictEqual(expectedRoomUrl, "/?create=true&playlistId=abc-123-xyz");
 assert.strictEqual(expectedEditUrl, "/playlists/abc-123-xyz/edit");
 

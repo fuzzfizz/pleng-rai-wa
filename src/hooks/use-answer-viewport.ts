@@ -60,7 +60,7 @@ export function useAnswerViewport(inputRef: RefObject<HTMLInputElement | null>) 
     document.addEventListener("focusin", focus);
     document.addEventListener("focusout", focus);
     viewport?.addEventListener("resize", schedule);
-    viewport?.addEventListener("scroll", schedule);
+    // Panning with the keyboard open must not snap the page back to the input.
     window.addEventListener("resize", schedule);
     if (document.activeElement === inputRef.current) schedule();
     return () => {
@@ -68,7 +68,6 @@ export function useAnswerViewport(inputRef: RefObject<HTMLInputElement | null>) 
       document.removeEventListener("focusin", focus);
       document.removeEventListener("focusout", focus);
       viewport?.removeEventListener("resize", schedule);
-      viewport?.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
   }, [inputRef]);

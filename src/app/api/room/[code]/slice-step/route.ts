@@ -78,11 +78,12 @@ export async function POST(
     const sliceUrl = `/api/audio/slice?id=${encodeURIComponent(songId)}&start=${startSec}&duration=${stepConfig.durationSec}`;
 
     // Sync to Redis & DB for serverless environments
-    RedisService.saveRoundState(cleanCode, RoomStateStore.serializeRoundState(state)).catch(() => {});
-    RoomService.updateRoomRoundState(
-      cleanCode,
-      RoomStateStore.serializeRoundState(state)
-    ).catch((err) => console.warn("[RoomSliceStep] Failed to persist slice step state to DB:", err));
+    // A subsequent tap may hit a cold worker as soon as this response arrives.
+    const snapshot = RoomStateStore.serializeRoundState(state);
+    await Promise.all([
+      RedisService.saveRoundState(cleanCode, snapshot).catch(() => {}),
+      RoomService.updateRoomRoundState(cleanCode, snapshot),
+    ]);
 
     return NextResponse.json({
       success: true,

@@ -441,7 +441,7 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
     </>
   );
 
-  // Listen for browser back navigation (popstate) and tab/browser close (pagehide)
+  // Refresh also fires pagehide. Keep the session and let presence expire on tab close.
   useEffect(() => {
     const handleLeaveNavigation = () => {
       if (viewMode === "tv" || roomRealtime.pausedAt) return;
@@ -449,11 +449,9 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
     };
 
     window.addEventListener("popstate", handleLeaveNavigation);
-    window.addEventListener("pagehide", handleLeaveNavigation);
 
     return () => {
       window.removeEventListener("popstate", handleLeaveNavigation);
-      window.removeEventListener("pagehide", handleLeaveNavigation);
     };
   }, [sendLeaveSignal, viewMode, roomRealtime.pausedAt]);
 
@@ -779,8 +777,19 @@ function RoomPageContent({ rawCode }: { rawCode: string }): React.JSX.Element {
 
   // 5. Active Player View Orchestration based on roomRealtime status
   const currentStatus = roomRealtime.status;
-  const currentSettings: RoomSettings =
-    roomRealtime.room?.settings || DEFAULT_CLIENT_ROOM_SETTINGS;
+  if (!roomRealtime.room?.settings) {
+    if (!roomRealtime.error) return <RoomLoadingSkeleton code={cleanCode} />;
+    return (
+      <main className="min-h-dvh flex flex-col items-center justify-center gap-4">
+        <p role="alert">โหลดข้อมูลห้อง {cleanCode} ไม่สำเร็จ</p>
+        <button type="button" className="rounded-xl bg-amber-400 px-5 py-3 text-stone-950" onClick={() => void roomRealtime.refetchState()}>
+          ลองอีกครั้ง
+        </button>
+        <Link href="/">กลับหน้าหลัก</Link>
+      </main>
+    );
+  }
+  const currentSettings: RoomSettings = roomRealtime.room.settings;
 
   if (currentStatus === "lobby" || (currentStatus === "game_over" && isLocalInLobby)) {
     return withLeaveDialog(

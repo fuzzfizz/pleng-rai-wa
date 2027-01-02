@@ -1035,12 +1035,11 @@ export function useRoomRealtime(
     if (!cleanCode) return;
     try {
       const res = await fetch(`/api/room/${cleanCode}/state`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.room) {
-          dispatch({ type: "init_room", room: data.room });
-        }
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.room) {
+        throw new Error(data.error || "Failed to fetch room state");
       }
+      dispatch({ type: "init_room", room: data.room });
     } catch (err: any) {
       dispatch({ type: "set_error", error: err?.message || "Failed to fetch room state" });
     }

@@ -15,7 +15,6 @@ import {
   prepareSettingsPayload,
   HostSettingsModal,
 } from "../src/components/room/host-settings-modal";
-import SoloPlayPage from "../src/app/play/solo/page";
 import { POST as nextRoundHandler } from "../src/app/api/room/[code]/next-round/route";
 import { RoomService, DEFAULT_ROOM_SETTINGS } from "../src/lib/services/room-service";
 import { SongService } from "../src/lib/services/song-service";
@@ -458,13 +457,9 @@ async function runTests() {
   });
   assert.ok(React.isValidElement(modalElement), "HostSettingsModal element must instantiate cleanly");
 
-  // 4.2 SoloPlayPage export and element creation with Suspense boundary
-  assert.strictEqual(typeof SoloPlayPage, "function", "SoloPlayPage must be exported as default component");
 
-  const soloPageElement = React.createElement(SoloPlayPage);
-  assert.ok(React.isValidElement(soloPageElement), "SoloPlayPage element must instantiate cleanly");
 
-  console.log("✓ Passed: HostSettingsModal and SoloPlayPage instantiate valid React elements.\n");
+  console.log("✓ Passed: HostSettingsModal instantiate valid React elements.\n");
 
   console.log("==================================================");
   console.log("All Task 5 Verification Checks PASSED (100% Green)");

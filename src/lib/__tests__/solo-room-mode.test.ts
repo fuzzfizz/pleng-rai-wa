@@ -20,6 +20,8 @@ describe("Solo Room Unification & Accuracy Tracking", () => {
     expect(summary).toContain("🎮 เล่นคนเดียว (Solo)");
     expect(summary).toContain("AI อ่านเนื้อเพลง");
     expect(summary).toContain("ท่อนเปิด");
+    expect(summary).not.toContain("แย่งกันตอบ");
+    expect(summary).not.toContain("รอตอบครบทุกคน");
   });
 
   it("calculates performance badges accurately based on correct vs wrong answers", () => {

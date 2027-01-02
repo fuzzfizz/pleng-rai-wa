@@ -329,21 +329,17 @@ export function RoundRevealCard({
     totalRounds && totalRounds > 0 && currentRound && currentRound >= totalRounds
   );
 
-  // Trigger confetti burst on mount / winner change
+  const celebrate = personalOutcome.status === "correct";
   useEffect(() => {
-    try {
-      if (typeof window !== "undefined") {
-        confetti({
-          particleCount: hasWinner ? 100 : 35,
-          spread: 75,
-          origin: { y: 0.6 },
-          colors: hasWinner
-            ? ["#f59e0b", "#ec4899", "#10b981", "#3b82f6", "#8b5cf6"]
-            : ["#94a3b8", "#cbd5e1", "#64748b"],
-        });
-      }
-    } catch {}
-  }, [hasWinner]);
+    if (!celebrate) return;
+    confetti({
+      disableForReducedMotion: true,
+      particleCount: 100,
+      spread: 75,
+      origin: { y: 0.6 },
+      colors: ["#f59e0b", "#ec4899", "#10b981", "#3b82f6", "#8b5cf6"],
+    });
+  }, [celebrate]);
 
   // Autoplay hook audio on reveal mount
   useEffect(() => {
@@ -461,6 +457,24 @@ export function RoundRevealCard({
         />
       )}
 
+      {/* Personal Round Outcome Banner */}
+      {personalOutcome.status !== "none" && (
+        <div
+          role={personalOutcome.status === "wrong" ? "alert" : "status"}
+          className={`px-4 py-3 rounded-2xl border text-center text-sm sm:text-base font-bold transition-all ${
+            personalOutcome.status === "wrong"
+              ? "bg-rose-950 border-rose-400 text-rose-100 text-xl! font-black!"
+              : personalOutcome.status === "correct"
+              ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
+              : personalOutcome.status === "timed_out"
+              ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
+              : "bg-slate-800/80 border-slate-600/60 text-slate-300"
+          }`}
+        >
+          {personalOutcome.message}
+        </div>
+      )}
+
       {/* Winner Announcement Banner */}
       <div
         className={`p-4 lg:p-5 rounded-2xl border text-center transition-all ${
@@ -471,7 +485,7 @@ export function RoundRevealCard({
       >
         <div className="flex items-center justify-center gap-2 mb-1">
           {hasWinner ? (
-            <Trophy className="w-6 h-6 lg:w-7 lg:h-7 text-amber-400 animate-bounce" />
+            <Trophy className={`w-6 h-6 lg:w-7 lg:h-7 text-amber-400 ${celebrate ? "motion-safe:animate-bounce" : ""}`} />
           ) : (
             <Clock className="w-5 h-5 lg:w-6 lg:h-6 text-slate-400" />
           )}
@@ -504,24 +518,6 @@ export function RoundRevealCard({
           </p>
         )}
       </div>
-
-      {/* Personal Round Outcome Banner */}
-      {personalOutcome.status !== "none" && (
-        <div
-          role={personalOutcome.status === "wrong" ? "alert" : "status"}
-          className={`px-4 py-3 rounded-2xl border text-center text-sm sm:text-base font-bold transition-all ${
-            personalOutcome.status === "wrong"
-              ? "bg-rose-500/15 border-rose-500/40 text-rose-200"
-              : personalOutcome.status === "correct"
-              ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
-              : personalOutcome.status === "timed_out"
-              ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
-              : "bg-slate-800/80 border-slate-600/60 text-slate-300"
-          }`}
-        >
-          {personalOutcome.message}
-        </div>
-      )}
 
       {/* Revealed Song Metadata Card */}
       <div className="flex flex-col sm:flex-row items-center gap-5 lg:gap-6 p-4 sm:p-5 lg:p-6 bg-stone-50 dark:bg-stone-950/80 border border-stone-200 dark:border-stone-800 rounded-2xl shadow-inner">

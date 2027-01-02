@@ -6,6 +6,7 @@
 // answer modal, wrong guess alert banner, and round reveal card
 // ==========================================
 
+import { animateChoice, revealSuggestion } from "./answer-interactions";
 import { useAnswerViewport } from "@/hooks/use-answer-viewport";
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
@@ -572,11 +573,11 @@ export function GameView({
   // On reconnect, the score and clip length must use the same server step.
   const restoredStep = activeQuestion?.playerSliceSteps?.[myPlayer?.id ?? ""] ?? 1;
   useEffect(() => {
-    if (!isProgressiveSlice || !activeQuestion?.sliceUrl || restoredStep <= 1 || restoredStep > 5) return;
+    if (!isProgressiveSlice || !activeQuestion?.sliceUrl || restoredStep <= mySliceStep || restoredStep > 5) return;
     const url = buildProgressiveSliceUrl(activeQuestion.sliceUrl, getProgressiveStep(restoredStep).durationSec);
     setMySliceStep(restoredStep);
     setCustomSliceUrl(url);
-  }, [activeQuestion?.sliceUrl, currentRound, isProgressiveSlice, restoredStep]);
+  }, [activeQuestion?.sliceUrl, currentRound, isProgressiveSlice, restoredStep, mySliceStep]);
 
   // Preload/warm the next progressive slice step in the background
   useEffect(() => {
@@ -673,6 +674,7 @@ export function GameView({
       });
 
       const data = await res.json();
+      if (prevRoundForResetRef.current !== currentRound) return;
       if (res.ok && data.success && typeof data.step === "number") {
         if (!optimisticUrl || data.step !== nextStep) {
           setMySliceStep(data.step);
@@ -686,14 +688,14 @@ export function GameView({
       }
     } catch (err) {
       console.error("Failed to advance slice step:", err);
-      if (optimisticUrl) {
+      if (optimisticUrl && prevRoundForResetRef.current === currentRound) {
         setMySliceStep(prevStep);
         setCustomSliceUrl(prevCustomSliceUrl);
       }
     } finally {
       setIsExpandingSlice(false);
     }
-  }, [cleanCode, isExpandingSlice, mySliceStep, status, myPlayer?.id, customSliceUrl, activeQuestion?.sliceUrl]);
+  }, [cleanCode, currentRound, isExpandingSlice, mySliceStep, status, myPlayer?.id, customSliceUrl, activeQuestion?.sliceUrl]);
 
   const handleToggleOrReplayAudio = useCallback(() => {
     setSliceCurrentTime(0);
@@ -1163,12 +1165,7 @@ export function GameView({
 
   // Scroll highlighted autocomplete suggestion into view smoothly
   useEffect(() => {
-    if (highlightedIndex >= 0 && directSuggestionsRef.current[highlightedIndex]) {
-      directSuggestionsRef.current[highlightedIndex]?.scrollIntoView?.({
-        block: "nearest",
-        behavior: "smooth",
-      });
-    }
+    revealSuggestion(directSuggestionsRef.current[highlightedIndex]);
   }, [highlightedIndex]);
 
   // Clear direct answer input on round or status change
@@ -1925,7 +1922,10 @@ export function GameView({
                             status !== "question_active" ||
                             (countdownRemaining !== null && countdownRemaining <= 0)
                           }
-                          onClick={() => handleChoiceSubmit(choice.title)}
+                          onClick={(event) => {
+                            animateChoice(event.currentTarget);
+                            handleChoiceSubmit(choice.title);
+                          }}
                           className={`min-h-[58px] sm:min-h-[66px] p-4 rounded-2xl border-2 text-left flex items-center gap-3.5 transition-all cursor-pointer touch-manipulation shadow-md ${
                             isWrong
                               ? "bg-rose-500/10 border-rose-500/40 text-rose-400 line-through opacity-60 cursor-not-allowed"
@@ -2016,10 +2016,8 @@ export function GameView({
                                   isSubmittingAnswer ||
                                   (countdownRemaining !== null && countdownRemaining <= 0)
                                 }
-                                onPointerDown={(e) => {
-                                  e.preventDefault();
-                                  handleSelectSuggestion(song.title);
-                                }}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => handleSelectSuggestion(song.title)}
                                 className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between text-sm lg:text-base transition cursor-pointer ${
                                   isHighlighted
                                     ? "bg-amber-500 text-stone-950 font-bold"

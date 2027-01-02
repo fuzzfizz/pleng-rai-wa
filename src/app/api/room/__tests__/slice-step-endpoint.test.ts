@@ -161,6 +161,42 @@ describe("Progressive Audio Slice Step API Route (/api/room/[code]/slice-step)",
     expect(state?.playerSliceSteps?.["p2"]).toBeUndefined();
   });
 
+  it("waits for the database write before acknowledging the next step", async () => {
+    vi.mocked(RoomService.getRoomByCode).mockResolvedValue({ status: "question_active", settings });
+    RoomStateStore.initRound(roomCode, 1, dummySong, settings);
+    let finishWrite!: () => void;
+    const write = new Promise<void>(resolve => { finishWrite = resolve; });
+    vi.mocked(RoomService.updateRoomRoundState).mockReturnValueOnce(write);
+    const req = new NextRequest(`http://localhost/api/room/${roomCode}/slice-step`, {
+      method: "POST",
+      body: JSON.stringify({ playerId: "p1" }),
+    });
+    const acknowledged = vi.fn();
+    const response = sliceStepHandler(req, { params: Promise.resolve({ code: roomCode }) }).then(acknowledged);
+    await vi.waitFor(() => expect(RoomService.updateRoomRoundState).toHaveBeenCalled());
+    expect(acknowledged).not.toHaveBeenCalled();
+    finishWrite();
+    await response;
+    expect(acknowledged).toHaveBeenCalledOnce();
+  });
+
+  it("keeps advancing on each tap despite a delayed same-round snapshot", async () => {
+    const room = {
+      status: "question_active",
+      settings: { ...settings, round_state: { currentRound: 1, playerSliceSteps: { p1: 2 } } },
+    };
+    vi.mocked(RoomService.getRoomByCode).mockResolvedValue(room);
+    RoomStateStore.initRound(roomCode, 1, dummySong, settings);
+    for (const step of [3, 4, 5]) {
+      const req = new NextRequest(`http://localhost/api/room/${roomCode}/slice-step`, {
+        method: "POST",
+        body: JSON.stringify({ playerId: "p1" }),
+      });
+      const response = await sliceStepHandler(req, { params: Promise.resolve({ code: roomCode }) });
+      expect(await response.json()).toMatchObject({ step, durationSec: step });
+    }
+  });
+
   it("progresses sequentially through all 5 steps and correctly caps at step 5", async () => {
     (RoomService.getRoomByCode as any).mockResolvedValue({
       room_code: roomCode,
