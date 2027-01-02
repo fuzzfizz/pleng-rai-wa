@@ -15,12 +15,14 @@ import {
   Trash2,
   Globe,
   Lock,
+  Link2,
   Music2,
   Clock,
   AlertTriangle,
   CheckCircle2,
   Loader2,
 } from "lucide-react";
+import { ShareControls } from "./share-controls";
 import type { Playlist, Song } from "@/types";
 import {
   formatPlaylistDuration,
@@ -35,6 +37,7 @@ export interface PlaylistCardProps {
   onPlaySolo?: (playlist: Playlist) => void;
   onPlayRoom?: (playlist: Playlist) => void;
   onEdit?: (playlist: Playlist) => void;
+  onDisableShare?: (id: string) => void;
   onDelete?: (playlist: Playlist) => void;
 }
 
@@ -44,6 +47,7 @@ export function PlaylistCard({
   onPlaySolo,
   onPlayRoom,
   onEdit,
+  onDisableShare,
   onDelete,
 }: PlaylistCardProps): React.JSX.Element {
   const router = useRouter();
@@ -78,7 +82,7 @@ export function PlaylistCard({
     if (onPlaySolo) {
       onPlaySolo(playlist);
     } else {
-      router.push(`/play/solo?playlistId=${encodeURIComponent(playlist.id)}`);
+      router.push(`/?create=true&solo=true&playlistId=${encodeURIComponent(playlist.id)}`);
     }
   };
 
@@ -159,6 +163,10 @@ export function PlaylistCard({
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                 <Globe className="w-3 h-3" />
                 สาธารณะ
+              </span>
+            ) : playlist.shareEnabled ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                <Link2 className="h-3 w-3" /> ทุกคนที่มีลิงก์
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400 border border-stone-200 dark:border-stone-700">
@@ -250,6 +258,10 @@ export function PlaylistCard({
             <span>สร้างห้อง</span>
           </button>
         </div>
+
+        {isOwner && playlist.shareEnabled && onDisableShare && (
+          <ShareControls id={playlist.id} onDisable={onDisableShare} />
+        )}
 
         {/* Owner Controls (Edit & Delete) */}
         {isOwner && (

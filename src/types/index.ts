@@ -101,6 +101,7 @@ export interface Playlist {
   title: string;
   description?: string;
   isPublic: boolean;
+  shareEnabled?: boolean;
   songCount: number;
   createdAt: string;
   updatedAt?: string;

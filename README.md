@@ -196,7 +196,7 @@ npm run dev
 
 ## 🧪 ชุดทดสอบระบบ (Automated Verification Suites)
 
-โปรเจคมีชุดทดสอบด้วย **Vitest** รวม **78 ไฟล์ทดสอบ (902 tests)**:
+โปรเจคมีชุดทดสอบด้วย **Vitest** รวม **81 ไฟล์ทดสอบ (912 tests)**:
 
 ```bash
 # รัน Unit & Integration Tests ทั้งหมดด้วย Vitest

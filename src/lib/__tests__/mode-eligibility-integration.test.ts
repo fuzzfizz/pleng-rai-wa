@@ -281,6 +281,9 @@ describe("Mode-Aware Song Eligibility Integration", () => {
 
   describe("next-round strict mode notification", () => {
     it("ends round 0 with clear Thai message when selected playlist has no eligible songs for the mode", async () => {
+      vi.spyOn(RoomService, "getClient").mockReturnValue({
+        rpc: async () => ({ data: true, error: null }),
+      } as any);
       const roomCode = "NOELIG";
       const hostToken = "host-token-abc";
 

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Playlist owners can share an unlisted playlist with guests, rotate its link or disable it. New playlists default to private. Apply `supabase/migrations/20270102_playlist_sharing.sql` before deploying.
+
 - Added an audio review mode to the admin song library. It loads the full catalog, lets reviewers play each stored recording and jump to its hook, and exports browser-saved findings as CSV.
 
 ### Fixed

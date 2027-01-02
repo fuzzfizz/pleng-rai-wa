@@ -8,6 +8,7 @@
 
 import { useState, useEffect, useRef, useCallback, useReducer } from "react";
 import { supabase } from "@/lib/supabase";
+import { getAuthHeaders } from "@/lib/auth-client";
 import { RealtimeBroadcastService } from "@/lib/services/realtime-broadcast";
 import { soundEffects } from "@/lib/sound-effects";
 import {
@@ -1493,11 +1494,13 @@ export function useRoomRealtime(
       if (!state.myPlayer) return false;
       try {
         const token = state.myPlayer.sessionToken || state.myPlayer.id;
+        const auth = await getAuthHeaders();
         const res = await fetch(`/api/room/${cleanCode}/settings`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
+            ...(auth.Authorization ? { "x-user-authorization": auth.Authorization } : {}),
           },
           body: JSON.stringify({
             sessionToken: state.myPlayer.sessionToken,

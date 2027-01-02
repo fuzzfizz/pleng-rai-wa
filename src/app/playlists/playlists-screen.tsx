@@ -142,6 +142,12 @@ function PlaylistsPageContent(): React.JSX.Element {
     );
   };
 
+  const handleDisableShare = (id: string) => {
+    setUserPlaylists((items) =>
+      items.map((item) => item.id === id ? { ...item, shareEnabled: false } : item)
+    );
+  };
+
   const handleDeletePlaylist = async (playlist: Playlist) => {
     if (!user) return;
     setDeleteError(null);
@@ -378,6 +384,7 @@ function PlaylistsPageContent(): React.JSX.Element {
                     key={playlist.id}
                     playlist={playlist}
                     currentUserId={user?.id}
+                    onDisableShare={handleDisableShare}
                     onDelete={handleDeletePlaylist}
                   />
                 ))}

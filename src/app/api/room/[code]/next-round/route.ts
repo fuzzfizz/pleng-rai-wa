@@ -7,6 +7,7 @@ import { pausedResponse } from "@/lib/room-pause";
 import { NextRequest, NextResponse } from "next/server";
 import { RoomService, DEFAULT_ROOM_SETTINGS } from "@/lib/services/room-service";
 import { SongService } from "@/lib/services/song-service";
+import { canPlayPlaylist, playlistDenied, roomPlaylistId } from "@/lib/room-playlist-access";
 import { RoomStateStore } from "@/lib/room-state-store";
 import { RealtimeBroadcastService } from "@/lib/services/realtime-broadcast";
 import { RedisService } from "@/lib/services/redis-service";
@@ -87,6 +88,11 @@ export async function POST(
       ...DEFAULT_ROOM_SETTINGS,
       ...(room.settings && typeof room.settings === "object" ? room.settings : {}),
     };
+
+    const filterPlaylistId = roomPlaylistId(settings);
+    if (filterPlaylistId && !(await canPlayPlaylist(cleanCode, filterPlaylistId))) {
+      return playlistDenied();
+    }
 
     // Ensure round state is rehydrated if running on a fresh serverless instance
     await RoomStateStore.ensureRoundState(cleanCode, room);
@@ -175,7 +181,6 @@ export async function POST(
     let filterAlbums: string[] | undefined = undefined;
     let filterYearStart: number | undefined = undefined;
     let filterYearEnd: number | undefined = undefined;
-    let filterPlaylistId: string | null | undefined = undefined;
 
     if (songFilter) {
       if (songFilter.type === "genre") {
@@ -210,8 +215,6 @@ export async function POST(
             : songFilter.album
             ? [songFilter.album]
             : undefined;
-      } else if (songFilter.type === "playlist") {
-        filterPlaylistId = songFilter.playlistId;
       }
       filterYearStart = songFilter.yearStart;
       filterYearEnd = songFilter.yearEnd;
@@ -224,7 +227,6 @@ export async function POST(
           ? [settings.genreId]
           : undefined;
       filterEraIds = settings.eraIds;
-      filterPlaylistId = settings.playlistId;
     }
 
     const isLyricsMode =

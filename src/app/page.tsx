@@ -66,6 +66,10 @@ export default function HomePage() {
 
   // Create Room Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [playlistSource, setPlaylistSource] = useState<{
+    playlistId: string;
+    shareToken?: string;
+  } | null>(null);
   const [hostNickname, setHostNickname] = useState("");
   const [hostAvatar, setHostAvatar] = useState(profile?.avatar || PRESET_AVATARS[0].emoji);
   const [maxPlayers, setMaxPlayers] = useState(8);
@@ -88,6 +92,17 @@ export default function HomePage() {
 
   useEffect(() => {
     setIsMounted(true);
+    const url = new URL(window.location.href);
+    const playlistId = url.searchParams.get("playlistId");
+    if (url.searchParams.get("create") === "true" && playlistId) {
+      const shareToken = new URLSearchParams(url.hash.slice(1)).get("shareToken");
+      setPlaylistSource({ playlistId, shareToken: shareToken || undefined });
+      setIsSoloRoom(url.searchParams.get("solo") === "true");
+      setIsCreateModalOpen(true);
+      if (shareToken) {
+        window.history.replaceState(window.history.state, "", url.pathname);
+      }
+    }
     const last = getLastRoomCode();
     if (last && isValidRoomCode(last)) {
       setLastRoomCode(last);
@@ -157,8 +172,13 @@ export default function HomePage() {
         },
         body: JSON.stringify({
           hostDisplayName: finalNickname,
+          shareToken: playlistSource?.shareToken,
           hostAvatar: finalAvatar,
           settings: {
+            ...(playlistSource && {
+              playlistId: playlistSource.playlistId,
+              songFilter: { type: "playlist", playlistId: playlistSource.playlistId },
+            }),
             maxPlayers: isSoloRoom ? 1 : maxPlayers,
             password: isSoloRoom ? undefined : roomPassword.trim() || undefined,
             isPrivate: isSoloRoom ? true : isPrivateRoom,
@@ -245,6 +265,7 @@ export default function HomePage() {
                     if (profile?.avatar) {
                       setHostAvatar(profile.avatar);
                     }
+                    setPlaylistSource(null);
                     setIsSoloRoom(false);
                     setIsCreateModalOpen(true);
                   }}
@@ -420,7 +441,9 @@ export default function HomePage() {
                 {isSoloRoom ? "สร้างห้องเล่นคนเดียว" : "สร้างห้องเล่นหลายคน (Party)"}
               </h3>
               <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-                {isSoloRoom
+                {playlistSource
+                  ? "ห้องนี้จะใช้เพลงจากเพลย์ลิสต์ที่เลือก"
+                  : isSoloRoom
                   ? "ฝึกทายเพลงคนเดียว พร้อมบันทึกสถิติข้อที่ทายถูกและผิด"
                   : profile?.displayName
                   ? "สร้างห้องและตั้งค่าการแข่งขันในฐานะหัวหน้าห้อง (Host)"

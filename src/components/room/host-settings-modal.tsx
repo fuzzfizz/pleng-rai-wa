@@ -536,6 +536,12 @@ export function HostSettingsModal({
   );
 
   const isPlaylistMode = currentFilterConfig.type === "playlist";
+  // A guest's linked playlist is absent from both public and owned lists.
+  // The room API revalidates its grant when saving settings.
+  const activePlaylistId = settings.songFilter?.type === "playlist"
+    ? settings.songFilter.playlistId
+    : settings.playlistId;
+  const keepingSharedPlaylist = !selectedPlaylist && targetPlaylistId && targetPlaylistId === activePlaylistId;
   const isPlaylistModeIneligible = Boolean(
     isPlaylistMode &&
       playlistModeCompat &&
@@ -544,7 +550,7 @@ export function HostSettingsModal({
   );
   const isPlaylistInvalid =
     isPlaylistMode &&
-    (!selectedPlaylist || (!isLoadingPlaylists && !isSelectedValid) || isPlaylistModeIneligible);
+    ((!keepingSharedPlaylist && !isSelectedValid) || isPlaylistModeIneligible);
 
   const isSaveDisabled =
     isSaving ||
@@ -1113,7 +1119,10 @@ export function HostSettingsModal({
               )}
 
             {/* Warning if playlist mode was chosen but playlist is invalid */}
-            {isPlaylistMode && !selectedPlaylist && !isLoadingPlaylists && (
+            {isPlaylistMode && keepingSharedPlaylist && !isLoadingPlaylists && (
+              <p className="text-sm text-stone-500">ใช้เพลย์ลิสต์จากลิงก์ที่เปิดห้องนี้</p>
+            )}
+            {isPlaylistMode && !selectedPlaylist && !keepingSharedPlaylist && !isLoadingPlaylists && (
               <div className="mt-2 flex items-center gap-2 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>กรุณาคลิกเพื่อเลือกเพลย์ลิสต์ที่พร้อมใช้งาน</span>

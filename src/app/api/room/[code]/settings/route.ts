@@ -6,6 +6,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { RoomService, DEFAULT_ROOM_SETTINGS } from "@/lib/services/room-service";
 import { RealtimeBroadcastService } from "@/lib/services/realtime-broadcast";
 import { isValidRoomCode } from "@/lib/room-code";
+import { resolveVerifiedUserId } from "@/lib/auth-server";
+import { canPlayPlaylist, grantPlaylist, playlistDenied, roomPlaylistId } from "@/lib/room-playlist-access";
 import type { RoomSettings } from "@/types";
 
 export async function POST(
@@ -68,6 +70,9 @@ export async function POST(
           { status: 404 }
         );
       }
+
+      // Recovering a room cannot recreate its server-only playlist grant.
+      if (settings && roomPlaylistId(settings)) return playlistDenied();
 
       // Self-healing: Rehydrate/recreate the room in Supabase so the host NEVER loses their room or gets a 404!
       const hostPlayerId = playerId || sessionToken || bearerToken || "host";
@@ -154,6 +159,17 @@ export async function POST(
     }
 
     let updatedRoom = currentRoom;
+    if (settings && ("playlistId" in settings || "songFilter" in settings)) {
+      const id = roomPlaylistId({ ...currentRoom.settings, ...settings });
+      if (id && !(await canPlayPlaylist(cleanCode, id))) {
+        const headers = new Headers(request.headers);
+        headers.set("authorization", request.headers.get("x-user-authorization") || "");
+        const userId = await resolveVerifiedUserId(new Request(request.url, { headers }));
+        if (!(await grantPlaylist(cleanCode, id, userId, body.shareToken))) {
+          return playlistDenied();
+        }
+      }
+    }
 
     if (
       newHostPlayerId &&

@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { RoomService } from "@/lib/services/room-service";
 import { resolveVerifiedUserId } from "@/lib/auth-server";
+import { canSelectPlaylist, grantPlaylist, playlistDenied, roomPlaylistId } from "@/lib/room-playlist-access";
 import type { RoomSettings } from "@/types";
 
 export async function POST(req: NextRequest) {
@@ -53,12 +54,21 @@ export async function POST(req: NextRequest) {
     };
 
     const verifiedUserId = await resolveVerifiedUserId(req);
+    const playlistId = roomPlaylistId(mergedSettings);
+    if (playlistId && !(await canSelectPlaylist(playlistId, verifiedUserId, body.shareToken))) {
+      return playlistDenied();
+    }
 
     const result = await RoomService.createRoom(
       hostDisplayName.trim(),
       mergedSettings,
       verifiedUserId ?? undefined
     );
+
+    if (playlistId && !(await grantPlaylist(result.roomCode, playlistId, verifiedUserId, body.shareToken))) {
+      await RoomService.getClient().from("rooms").delete().eq("room_code", result.roomCode);
+      return playlistDenied();
+    }
 
     return NextResponse.json(
       {

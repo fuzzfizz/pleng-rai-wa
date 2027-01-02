@@ -2,7 +2,7 @@
 // เพลงไรวะ (Pleng-Rai-Wa) - Playlist Service
 // ==========================================
 
-import { supabase, getServiceSupabase } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 import { mapSongFromRow } from "@/lib/services/song-service";
 import type { Playlist, Song, UserProfile } from "@/types";
 import type {
@@ -19,6 +19,7 @@ export interface CreatePlaylistInput {
   title: string;
   description?: string;
   isPublic?: boolean;
+  shareEnabled?: boolean;
   songIds: string[];
 }
 
@@ -26,6 +27,7 @@ export interface UpdatePlaylistInput {
   title?: string;
   description?: string;
   isPublic?: boolean;
+  shareEnabled?: boolean;
   songIds?: string[];
 }
 
@@ -44,11 +46,7 @@ export function validatePlaylistTitle(title: unknown): string {
   return trimmed;
 }
 
-/**
- * Resolves the appropriate Supabase client.
- * Uses service role client in server environment when SUPABASE_SERVICE_ROLE_KEY is present,
- * otherwise falls back to the public anon client.
- */
+// Ordinary reads and writes must retain Supabase row-level security.
 let customClient: any = null;
 
 export function setDbClient(client: any): void {
@@ -62,13 +60,6 @@ export function resetDbClient(): void {
 export function getDbClient() {
   if (customClient) {
     return customClient;
-  }
-  if (typeof window === "undefined" && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    try {
-      return getServiceSupabase();
-    } catch {
-      return supabase;
-    }
   }
   return supabase;
 }
@@ -133,6 +124,7 @@ export function mapPlaylistFromRow(
     title: row.title,
     description: row.description ?? undefined,
     isPublic: row.is_public,
+    shareEnabled: row.share_enabled ?? false,
     songCount: computedSongCount,
     createdAt: row.created_at,
     updatedAt: (row as any).updated_at ?? undefined,
@@ -146,6 +138,54 @@ export class PlaylistService {
   static setClient = setDbClient;
   static resetClient = resetDbClient;
   static getClient = getDbClient;
+
+  static async getShareToken(id: string): Promise<string | null> {
+    const { data, error } = await this.getClient().rpc("get_playlist_link", { p_id: id });
+    if (error) throw new Error(error.message);
+    return data;
+  }
+
+  static async rotateShareLink(id: string): Promise<string> {
+    const { data, error } = await this.getClient().rpc("get_playlist_link", {
+      p_id: id,
+      p_rotate: true,
+    });
+    if (error || !data) throw new Error(error?.message || "Link sharing is unavailable");
+    return data;
+  }
+
+  static async disableShareLink(id: string): Promise<void> {
+    const { error } = await this.getClient()
+      .from("playlists")
+      .update({ share_enabled: false })
+      .eq("id", id)
+      .eq("share_enabled", true)
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+  }
+
+  static async resolveShareLink(token: string): Promise<string | null> {
+    if (!/^[0-9a-f]{64}$/.test(token)) return null;
+    const { data, error } = await this.getClient().rpc("resolve_playlist_link", { p_token: token });
+    if (error) throw new Error(error.message);
+    return data;
+  }
+
+  static async getSharedPlaylist(token: string): Promise<{
+    playlist: Pick<Playlist, "id" | "title" | "description" | "songCount">;
+    songs: Pick<Song, "id" | "title" | "artist">[];
+  } | null> {
+    if (!/^[0-9a-f]{64}$/.test(token)) return null;
+    const { data, error } = await this.getClient().rpc("read_shared_playlist", { p_token: token });
+    if (error) throw new Error(error.message);
+    if (!data) return null;
+    const { id, title, description } = data.playlist;
+    return {
+      playlist: { id, title, description: description ?? undefined, songCount: data.songs.length },
+      songs: data.songs,
+    };
+  }
 
   /**
    * Retrieves all playlists created by a specific user, ordered newest first.
@@ -341,7 +381,8 @@ export class PlaylistService {
       user_id: cleanUserId,
       title: validatedTitle,
       description: input.description?.trim() || null,
-      is_public: input.isPublic ?? true,
+      is_public: input.isPublic ?? false,
+      share_enabled: input.shareEnabled ?? false,
     };
 
     const { data: createdPlaylist, error: insertError } = await client
@@ -432,6 +473,9 @@ export class PlaylistService {
     if (input.title !== undefined) updateData.title = input.title.trim();
     if (input.description !== undefined) updateData.description = input.description.trim() || null;
     if (input.isPublic !== undefined) updateData.is_public = input.isPublic;
+    if (input.shareEnabled !== undefined) updateData.share_enabled = input.shareEnabled;
+    if (input.isPublic) updateData.share_enabled = false;
+    if (input.shareEnabled) updateData.is_public = false;
 
     let updatedRow = existing;
     if (Object.keys(updateData).length > 0) {

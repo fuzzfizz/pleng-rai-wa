@@ -136,6 +136,7 @@ export interface Database {
           title: string;
           description: string | null;
           is_public: boolean;
+          share_enabled?: boolean;
           created_at: string;
         };
         Insert: {
@@ -144,6 +145,7 @@ export interface Database {
           title: string;
           description?: string | null;
           is_public?: boolean;
+          share_enabled?: boolean;
           created_at?: string;
         };
         Update: {
@@ -152,6 +154,7 @@ export interface Database {
           title?: string;
           description?: string | null;
           is_public?: boolean;
+          share_enabled?: boolean;
           created_at?: string;
         };
         Relationships: [];
@@ -271,7 +274,19 @@ export interface Database {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      get_playlist_link: { Args: { p_id: string; p_rotate?: boolean }; Returns: string | null };
+      resolve_playlist_link: { Args: { p_token: string }; Returns: string | null };
+      read_shared_playlist: { Args: { p_token: string }; Returns: Json };
+      grant_room_playlist: {
+        Args: { p_room_code: string; p_playlist_id: string; p_user_id: string | null; p_token: string | null };
+        Returns: boolean;
+      };
+      authorize_room_playlist: {
+        Args: { p_room_code: string; p_playlist_id: string };
+        Returns: boolean;
+      };
+    };
     Enums: Record<string, never>;
   };
 }

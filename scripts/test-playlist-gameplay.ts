@@ -240,11 +240,15 @@ async function runTests() {
   const originalUpdateRoomStatus = RoomService.updateRoomStatus;
   const originalBroadcast = RealtimeBroadcastService.broadcast;
   const originalGetRandomSongs = SongService.getRandomSongs;
+  const originalClient = RoomService.getClient;
 
   // Track options passed to SongService.getRandomSongs
   let lastCapturedOptions: any = null;
 
   try {
+    RoomService.getClient = () => ({
+      rpc: async () => ({ data: true, error: null }),
+    } as any);
     RoomService.getRoomByCode = async (code: string) => {
       return mockRooms.get(code) || null;
     };
@@ -349,6 +353,7 @@ async function runTests() {
     RoomService.updateRoomStatus = originalUpdateRoomStatus;
     RealtimeBroadcastService.broadcast = originalBroadcast;
     SongService.getRandomSongs = originalGetRandomSongs;
+    RoomService.getClient = originalClient;
     RoomStateStore.resetRoom(roomCode);
     RoomStateStore.resetRoom("PLAY02");
   }

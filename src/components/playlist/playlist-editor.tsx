@@ -19,8 +19,6 @@ import {
   Play,
   Square,
   Music2,
-  Globe,
-  Lock,
   AlertCircle,
   CheckCircle2,
   Loader2,
@@ -56,7 +54,9 @@ export function PlaylistEditor({
   // Form State
   const [title, setTitle] = useState(initialPlaylist?.title || "");
   const [description, setDescription] = useState(initialPlaylist?.description || "");
-  const [isPublic, setIsPublic] = useState(initialPlaylist?.isPublic ?? true);
+  const [visibility, setVisibility] = useState(
+    initialPlaylist?.isPublic ? "public" : initialPlaylist?.shareEnabled ? "link" : "private"
+  );
   const [selectedSongs, setSelectedSongs] = useState<Song[]>(
     initialPlaylist?.songs || []
   );
@@ -329,7 +329,8 @@ export function PlaylistEditor({
           {
             title: trimmedTitle,
             description: description.trim() || undefined,
-            isPublic,
+            isPublic: visibility === "public",
+            shareEnabled: visibility === "link",
             songIds,
           }
         );
@@ -337,7 +338,8 @@ export function PlaylistEditor({
         savedPlaylist = await PlaylistService.createPlaylist(userId, {
           title: trimmedTitle,
           description: description.trim() || undefined,
-          isPublic,
+          isPublic: visibility === "public",
+          shareEnabled: visibility === "link",
           songIds,
         });
       }
@@ -475,42 +477,30 @@ export function PlaylistEditor({
           />
         </div>
 
-        {/* Visibility Switch */}
-        <div className="pt-2 flex items-center justify-between border-t border-stone-200 dark:border-stone-800/60">
-          <div className="flex items-center gap-2.5">
-            {isPublic ? (
-              <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                <Globe className="w-4 h-4" />
-              </div>
-            ) : (
-              <div className="p-2 rounded-xl bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 border border-stone-200 dark:border-stone-700">
-                <Lock className="w-4 h-4" />
-              </div>
-            )}
-            <div>
-              <p className="text-xs font-bold text-stone-900 dark:text-stone-100">
-                {isPublic ? "เปิดเป็นสาธารณะ (Public)" : "ตั้งเป็นส่วนตัว (Private)"}
-              </p>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                {isPublic
-                  ? "ผู้เล่นคนอื่นสามารถค้นหาและนำเพลย์ลิสต์นี้ไปใช้เล่นได้"
-                  : "เฉพาะคุณคนเดียวเท่านั้นที่สามารถมองเห็นและใช้งานได้"}
-              </p>
-            </div>
+        <fieldset className="border-t border-stone-200 pt-3 dark:border-stone-800">
+          <legend className="pr-2 text-sm font-bold">ใครใช้เพลย์ลิสต์นี้ได้บ้าง</legend>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {[
+              ["private", "ส่วนตัว", "เฉพาะคุณเท่านั้น"],
+              ["link", "ทุกคนที่มีลิงก์", "ดูเพลงและสร้างห้องได้โดยไม่ต้องสมัคร รวมถึงคนที่ได้รับลิงก์ต่อ"],
+              ["public", "สาธารณะ", "ทุกคนค้นหาและนำไปเล่นได้"],
+            ].map(([value, label, hint]) => (
+              <label key={value} className="flex cursor-pointer items-start gap-2 rounded-2xl border border-stone-300 p-3 has-checked:border-amber-500 has-checked:bg-amber-500/10 dark:border-stone-700">
+                <input type="radio" name="visibility" value={value} checked={visibility === value}
+                  onChange={() => setVisibility(value)} className="mt-1 accent-amber-500" />
+                <span className="text-sm font-semibold">{label}
+                  <span className="mt-1 block text-xs font-normal text-stone-600 dark:text-stone-400">{hint}</span>
+                </span>
+              </label>
+            ))}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setIsPublic((prev) => !prev)}
-            className={`min-h-[44px] px-4 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-              isPublic
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20"
-                : "bg-stone-200/70 dark:bg-stone-800 border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700"
-            }`}
-          >
-            {isPublic ? "สาธารณะ" : "ส่วนตัว"}
-          </button>
-        </div>
+          {initialPlaylist?.shareEnabled && visibility !== "link" && (
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">เมื่อบันทึก ลิงก์เดิมจะใช้ไม่ได้อีก</p>
+          )}
+          {visibility === "link" && (
+            <p className="mt-2 text-xs">หลังบันทึก คัดลอกลิงก์ได้จากหน้าเพลย์ลิสต์ของฉัน</p>
+          )}
+        </fieldset>
       </div>
 
       {/* Two Column Layout: Selected Songs & Song Search */}
